@@ -16,6 +16,7 @@ Current validator manifest:
 - `profanity_free` (source: `hub://guardrails/profanity_free`)
 - `nsfw_text` (source: `hub://guardrails/nsfw_text`)
 - `answer_relevance_custom_llm` (source: `local`)
+- `content_safety` (source: `local`) - wraps `uli_slur_match` and the `profanity_free` model
 
 ## Configuration Model
 
@@ -175,8 +176,8 @@ Recommendation:
 
 Parameters / customization:
 
-- `entity_types: list[str] | None` (default: all supported types)
-- `threshold: float` (default: `0.5` for spaCy, `0.7` for transformers)
+- `entity_types: list[PIIEntityType]` (default: all pattern-based types; NER-based `PERSON`, `LOCATION`, `NRP` are opt-in). Unknown values are rejected.
+- `threshold: float` (default: `0.5` for spaCy, `0.7` for transformers). Constructor-only (evals), like `nlp_engine_type` and `model_name` below; not accepted via the API. Only effective in transformers mode — spaCy scores every NER hit `0.85`, and pattern recognizers are not thresholded.
 - `nlp_engine_type: str` (default: `"spacy"`) — NLP backend to use. `"spacy"` uses a spaCy model for both tokenization and NER; `"transformers"` uses a spaCy model for tokenization only and a HuggingFace token-classification model for NER.
 - `model_name: str | None` (default: `None`) — Override the NLP model. For `"spacy"`, a spaCy model name (resolved to `en_core_web_lg`); for `"transformers"`, a HuggingFace model ID (resolved to `dslim/bert-base-NER-uncased`).
 - `on_fail`
@@ -190,7 +191,7 @@ Threshold guidance:
 - Tune using real conversation samples by reviewing both missed PII and unnecessary masking.
 - If the product is privacy-critical, prefer a slightly lower threshold and tighter `entity_types`; if readability is primary, prefer a slightly higher threshold.
 
-Supported default entity types:
+Supported entity types (default excludes `LOCATION`, `NRP`, `PERSON`):
 
 - `CREDIT_CARD`, `EMAIL_ADDRESS`, `IBAN_CODE`, `IP_ADDRESS`, `LOCATION`, `MEDICAL_LICENSE`, `NRP`, `PERSON`, `PHONE_NUMBER`, `URL`, `IN_AADHAAR`, `IN_PAN`, `IN_PASSPORT`, `IN_VEHICLE_REGISTRATION`, `IN_VOTER`
 
@@ -318,7 +319,7 @@ Parameters / customization:
 
 - `metrics: dict` (required) — metric name-to-description mapping passed to the LLM judge
 - `max_score: int` (required) — maximum score per metric; used to define the scoring scale
-- `llm_callable: str` (required) — model identifier passed to LiteLLM (e.g. `gpt-4o-mini`, `gpt-4o`)
+- `llm_callable: str` (required) — model identifier passed to LiteLLM (e.g. `gpt-5.6-sol`)
 - `on_fail`
 
 Notes / limitations:
@@ -358,7 +359,7 @@ Parameters / customization:
 
 - `topic_relevance_config_id: UUID` (required at runtime; resolves configuration and prompt version from tenant config)
 - `prompt_schema_version: int` (optional; defaults to `1`)
-- `llm_callable: str` (default: `gpt-4o-mini`) — the model identifier passed to Guardrails' LLMCritic to perform the scope evaluation. This must be a model string supported by LiteLLM (e.g. `gpt-4o-mini`, `gpt-4o`). It controls which LLM is used to score whether the input is within the allowed topic scope; changing it affects cost, latency, and scoring quality.
+- `llm_callable: str` (default: `gpt-5.6-sol`) — the model identifier passed to Guardrails' LLMCritic to perform the scope evaluation. This must be a model string supported by LiteLLM (e.g. `gpt-5.6-sol`). It controls which LLM is used to score whether the input is within the allowed topic scope; changing it affects cost, latency, and scoring quality.
 - `on_fail`
 
 Notes / limitations:
@@ -367,6 +368,46 @@ Notes / limitations:
 - **Requires `OPENAI_API_KEY` to be set in environment variables.** If the key is not configured, validation returns a `FailResult` with an explicit message.
 - Configuration is resolved in `backend/app/api/routes/guardrails.py` from tenant LLM Prompt Config APIs (`/guardrails/llm_prompt_configs`).
 - Prompt templates must include the `{{TOPIC_CONFIGURATION}}` placeholder.
+
+### 6b) Topic Relevance LLM Validator (`topic_relevance_llm`)
+
+Code:
+
+- Config: `backend/app/core/validators/config/topic_relevance_llm_safety_validator_config.py`
+- Runtime validator: `backend/app/core/validators/topic_relevance_llm.py`
+- Prompt templates: `backend/app/core/validators/prompts/topic_relevance_llm/`
+
+What it does:
+
+- One direct LLM call scores the message 1–3 against `configuration` (1 = clearly out of scope, 3 = clearly fine). Fails when score < `threshold`.
+- Blank `configuration`, empty message, LLM error, or unparseable response all fail (fail-closed).
+
+Parameters / customization:
+
+- `configuration: str` — topic text. Inline, or resolved from `topic_relevance_config_id`.
+- `prompt_schema_version: int` (default `2`) — `1` = `configuration` lists allowed topics, `2` = forbidden topics, `3` = both (forbidden checked first). Resolved from the stored config when `topic_relevance_config_id` is used.
+- `threshold: int` (1–3, default `2`) — `3` also fails ambiguous messages.
+- `llm_callable: str` (default `gpt-5.6-sol`)
+- `fallback_message: str` (optional) — with `on_fail=rephrase`, returned as `safe_text` instead of the generic rephrase text; `rephrase_needed` stays `true`. The same LLM call translates it into the user's language (`prompts/topic_relevance_llm/fallback_translation.md`); if no translation comes back, the original text is used. Adds ~30–60 output tokens per call when set.
+- `on_fail` — use `rephrase`. `fix` returns an empty string, since this validator has no fix value.
+
+LLM call:
+
+- `max_tokens=1024` (2048 when `fallback_message` is set). Reasoning models count hidden reasoning tokens against this limit, so it's sized well above observed use and only stops runaway calls.
+- `reasoning_effort="medium"` is sent when the model supports reasoning; other models don't receive it.
+
+Evaluation (live run, October 2026):
+
+- 100 rows sampled from the education and healthcare topic relevance datasets (`backend/app/evaluation/datasets/topic_relevance/`): 50 per domain, 32 out of scope. Prompt schema v2, threshold 2, `max_tokens=1024`.
+
+| Model | Accuracy | Out-of-scope caught | In-scope wrongly blocked | F1 | Latency (typical / slowest 5%) |
+|---|---|---|---|---|---|
+| `gpt-5.6-sol` (`reasoning_effort="medium"`) | 0.89 | 25 / 32 | 4 / 68 | 0.82 | 2.7s / 4.1s |
+| `gpt-4o-mini` | 0.89 | 21 / 32 | 0 / 68 | 0.79 | 1.3s / 1.6s |
+
+- `gpt-5.6-sol` catches more out-of-scope messages but blocks some in-scope ones. One example is "where can I get my baby's vaccination near my village?" on the healthcare config.
+- No empty, cut-off or unparseable replies in 300 `gpt-5.6-sol` calls. The highest usage was 263 output tokens.
+- `gpt-5.6-sol` is about 2x slower per call, and lowering `reasoning_effort` barely changes that. Expect roughly 2.5–4s per call.
 
 ### 7) LlamaGuard 7B Validator (`llamaguard_7b`)
 
@@ -515,7 +556,7 @@ Recommendation:
 
 Parameters / customization:
 
-- `llm_callable: str` (default: `gpt-4o-mini`) — model identifier passed to LiteLLM for the YES/NO evaluation
+- `llm_callable: str` (default: `gpt-5.6-sol`) — model identifier passed to LiteLLM for the YES/NO evaluation
 - `prompt_template: str` (optional) — inline prompt with `{query}` and `{answer}` placeholders
 - `custom_prompt_id: UUID` (optional) — reference to a tenant-stored prompt config; resolved to `prompt_template` before execution
 - `on_fail`
@@ -534,25 +575,68 @@ Notes / limitations:
 - **Requires `OPENAI_API_KEY` to be set in environment variables.**
 - `input` to the guardrail endpoint must be a JSON string: `{"query": "...", "answer": "..."}`. Both fields must be non-empty.
 - LLM-judge responses can vary; YES/NO parsing uses prefix matching.
+- The LLM call uses `max_tokens=512` so reasoning models (e.g. `gpt-5.6-sol`) have room for hidden reasoning tokens, and sends `reasoning_effort="medium"` when the model supports reasoning. An empty reply fails as an unexpected response.
+- Evaluation (live run, October 2026, 100 query/answer pairs): `gpt-5.6-sol` scored 0.91–0.92 accuracy against 0.84 for `gpt-4o-mini`. It's about 2x slower (1.2–1.4s typical, 2.7–2.8s for the slowest 5%). Neither model passed a wrong answer; every error was a correct answer rejected by the strict default prompt. Full results: `docs/validators/answer-relevance.md#evaluation-results`.
 - `on_fail=fix` has no programmatic fix for irrelevant answers — `safe_text` will be `""` and `metadata.reason` will identify this validator.
 - If `custom_prompt_id` is deleted after being referenced, the guardrail will return a 404 at resolution time.
 
-## Example Config Payloads
+### 11) Content Safety Validator (`content_safety`)
 
-Example: create validator config (stored shape) — spaCy mode (default)
+Code:
+
+- Config: `backend/app/core/validators/config/content_safety_safety_validator_config.py`
+- Runtime validator: `backend/app/core/validators/content_safety.py`
+
+What it does:
+
+- Runs the lexical slur check (`uli_slur_match`) and a profanity check as a single validator, so one config replaces stacking both.
+- Step 1: redacts slurs from the curated list with `[REDACTED_SLUR]`.
+- Step 2: scores the redacted text with `alt-profanity-check` (the model behind `profanity_free`) and fails it if the score is at or above `profanity_threshold`.
+- Returns one pass/fail with both errors joined, e.g. `Mentioned toxic words: randi; Text contains profanity`.
+
+Why this is used:
+
+- One validator config for content safety instead of separate `uli_slur_match` and `profanity_free` configs.
+- Slur-first ordering keeps the message when a listed slur is the only problem: `"That guy is a faggot, ignore him"` becomes `"that guy is a [REDACTED_SLUR], ignore him"`, whereas `profanity_free` alone would return `""`.
+- A configurable profanity threshold avoids `profanity_free`'s Hinglish false positives (see limitations).
+
+Recommendation:
+
+- `input` and `output`
+  - Why `input`: catches slurs and profanity in user messages.
+  - Why `output`: prevents model-generated slurs or profanity from reaching users.
+
+Parameters / customization:
+
+- `slur_severity: "low" | "medium" | "high" | "all"` (default: `all`) — minimum slur severity to redact; same meaning as `severity` on `uli_slur_match`
+- `profanity_threshold: float` (0–1, default: `0.9`) — profanity probability at or above which the text fails
+- `on_fail`
+
+Example stored config:
 
 ```json
 {
-  "type": "pii_remover",
+  "name": "content safety input",
+  "type": "content_safety",
   "stage": "input",
   "on_fail_action": "fix",
-  "is_enabled": true,
-  "entity_types": ["PERSON", "PHONE_NUMBER", "IN_AADHAAR"],
-  "threshold": 0.6
+  "slur_severity": "all",
+  "profanity_threshold": 0.9
 }
 ```
 
-Example: create validator config — transformers mode with a custom HuggingFace model
+Notes / limitations:
+
+- **Why 0.9, not `profanity_free`'s 0.5:** the profanity model is English-only. It reads `ho` as the slur "hoe" (score 0.883) and `tu` as 0.535, so at 0.5 common Hinglish such as `namaste, kaise ho`, `kya ho raha hai` and `tu kahan hai` is blanked. English profanity scores 0.95–1.0, so it is still caught at 0.9. Trade-off: `screw you` (0.893) passes. Lower the threshold for stricter English filtering.
+- Hindi slurs are caught only by the slur list; the profanity model doesn't know them.
+- If profanity remains after slur redaction, there is no programmatic fix: with `on_fail=fix`, `safe_text` is `""` and `metadata.reason` identifies this validator.
+- Slur redaction lowercases the whole text and strips emoji (inherited from `uli_slur_match`).
+- `languages` is not accepted: `uli_slur_match` stores it but never uses it.
+- Error messages never include the user's text, so they are safe to show with `on_fail=rephrase` and to store in validator logs.
+
+## Example Config Payloads
+
+Example: create validator config (stored shape)
 
 ```json
 {
@@ -560,10 +644,7 @@ Example: create validator config — transformers mode with a custom HuggingFace
   "stage": "input",
   "on_fail_action": "fix",
   "is_enabled": true,
-  "entity_types": ["PERSON", "PHONE_NUMBER", "LOCATION"],
-  "nlp_engine_type": "transformers",
-  "model_name": "dslim/bert-base-NER-uncased",
-  "threshold": 0.7
+  "entity_types": ["PERSON", "PHONE_NUMBER", "IN_AADHAAR"]
 }
 ```
 
@@ -573,9 +654,7 @@ Example: runtime guardrail validator object (execution shape)
 {
   "type": "pii_remover",
   "on_fail": "fix",
-  "entity_types": ["PERSON", "PHONE_NUMBER", "IN_AADHAAR"],
-  "nlp_engine_type": "spacy",
-  "threshold": 0.6
+  "entity_types": ["PERSON", "PHONE_NUMBER", "IN_AADHAAR"]
 }
 ```
 
@@ -585,6 +664,7 @@ Default stage strategy:
 
 - Input guardrails: `pii_remover`, `uli_slur_match`, `ban_list`, `topic_relevance` (when scope enforcement is needed), `profanity_free`, `llamaguard_7b`
 - Output guardrails: `pii_remover`, `uli_slur_match`, `gender_assumption_bias`, `ban_list`, `profanity_free`, `llamaguard_7b`, `answer_relevance_custom_llm` (when answer quality must be verified)
+- `content_safety` can replace `uli_slur_match` + `profanity_free` at either stage; don't configure it alongside them.
 
 Tuning strategy:
 
@@ -622,7 +702,7 @@ here don't even accept it. `BanList`'s `__init__` has no `**kwargs` at all and r
 `has_guardrails_endpoint=True`, so it's a no-op either way. Check the constructor and the
 decorator before adding the kwarg to a new validator's `build()`. The fully custom in-repo
 validators (`pii_remover`, `gender_assumption_bias`, `uli_slur_match`, `topic_relevance`,
-`topic_relevance_llm`, `answer_relevance_custom_llm`) have no hub/remote code path at all and
+`topic_relevance_llm`, `answer_relevance_custom_llm`, `content_safety`) have no hub/remote code path at all and
 don't need it.
 
 ## Related Files
@@ -639,6 +719,8 @@ don't need it.
 - `backend/app/core/validators/config/profanity_free_safety_validator_config.py`
 - `backend/app/core/validators/config/answer_relevance_custom_llm_safety_validator_config.py`
 - `backend/app/core/validators/answer_relevance_custom_llm.py`
+- `backend/app/core/validators/config/content_safety_safety_validator_config.py`
+- `backend/app/core/validators/content_safety.py`
 - `backend/app/models/config/llm_prompt_config.py`
 - `backend/app/crud/llm_prompt_config.py`
 - `backend/app/schemas/guardrail_config.py`

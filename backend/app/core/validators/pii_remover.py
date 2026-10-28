@@ -30,24 +30,16 @@ from presidio_analyzer.predefined_recognizers.country_specific.india.in_voter_re
     InVoterRecognizer,
 )
 
+from app.core.enum import PIIEntityType
+
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
-ALL_ENTITY_TYPES = [
-    "CREDIT_CARD",
-    "EMAIL_ADDRESS",
-    "IBAN_CODE",
-    "IP_ADDRESS",
-    "LOCATION",
-    "MEDICAL_LICENSE",
-    "NRP",
-    "PERSON",
-    "PHONE_NUMBER",
-    "URL",
-    "IN_AADHAAR",
-    "IN_PAN",
-    "IN_PASSPORT",
-    "IN_VEHICLE_REGISTRATION",
-    "IN_VOTER",
+# NER-based types (PERSON, LOCATION, NRP) stay opt-in. The default NER model now
+# handles Indic scripts, but NRP has no equivalent label in it. Everything else is
+# pattern/regex based.
+NER_ENTITY_TYPES = {"PERSON", "LOCATION", "NRP"}
+DEFAULT_ENTITY_TYPES = [
+    e.value for e in PIIEntityType if e.value not in NER_ENTITY_TYPES
 ]
 
 SPACY_CONFIGURATION = {
@@ -62,7 +54,7 @@ SPACY_TOKENIZER_CONFIGURATION = {
 }
 
 # Shared label mapping for models using CoNLL-style PER/ORG/LOC/MISC labels
-# (e.g. dslim/bert-base-NER, Davlan/xlm-roberta-base-ner-hrl)
+# (IndicBERTv2 Naamapadam finetune, dslim/bert-base-NER, Davlan/xlm-roberta-*-ner-hrl)
 CONLL_NER_LABEL_MAPPING = {
     "PER": "PERSON",
     "ORG": "ORGANIZATION",
@@ -70,7 +62,9 @@ CONLL_NER_LABEL_MAPPING = {
     "MISC": "MISC",
 }
 
-DEFAULT_TRANSFORMERS_MODEL = "dslim/bert-base-NER-uncased"
+# IndicBERTv2 fine-tuned on Hindi Naamapadam NER; transfers to other Indic scripts and
+# Latin-script names. Eval vs spaCy en_core_web_lg: docs/validators/pii-remover.md.
+DEFAULT_TRANSFORMERS_MODEL = "neuronsbyisshu/indicbert-hi-ner-naamapadam"
 DEFAULT_TRANSFORMERS_THRESHOLD = 0.7
 
 _NLP_ENGINE_CACHE: dict = {}
@@ -190,19 +184,19 @@ def _get_cached_analyzer(
 
 @register_validator(name="pii-remover", data_type="string")
 class PIIRemover(Validator):
-    """Anonymizes detected PII entities in the text with placeholders like [REDACTED_PERSON_1]."""
+    """Anonymizes detected PII entities in the text with placeholders like <PERSON>."""
 
     def __init__(
         self,
         entity_types=None,
         threshold: float | None = None,
-        nlp_engine_type: str = "spacy",
+        nlp_engine_type: str = "transformers",
         model_name: str | None = None,
         on_fail: Optional[Callable] = OnFailAction.FIX,
     ):
         super().__init__(on_fail=on_fail)
 
-        self.entity_types = entity_types or ALL_ENTITY_TYPES
+        self.entity_types = entity_types or DEFAULT_ENTITY_TYPES
         self.nlp_engine_type = nlp_engine_type
         if nlp_engine_type == "transformers":
             self.model_name = model_name or DEFAULT_TRANSFORMERS_MODEL
@@ -211,6 +205,8 @@ class PIIRemover(Validator):
             )
         else:
             self.model_name = model_name or "en_core_web_lg"
+            # ponytail: no-op in spaCy mode — SpacyRecognizer scores every NER hit 0.85
+            # and regex recognizers aren't thresholded. Only matters for transformers.
             self.threshold = threshold if threshold is not None else 0.5
         self.on_fail = on_fail
         self.analyzer = _get_cached_analyzer(
