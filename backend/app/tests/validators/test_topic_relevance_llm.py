@@ -140,7 +140,7 @@ def test_fails_gracefully_when_llm_raises(validator):
 
 
 def test_fails_gracefully_when_content_is_none(validator):
-    # Reasoning models (gpt-5.6-sol) return content=None when the budget is
+    # Reasoning models (gpt-6-luna) return content=None when the budget is
     # spent on hidden reasoning; must surface as unparseable, not a crash.
     with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
         mock_llm.return_value = _make_llm_response(None)
@@ -475,7 +475,7 @@ def test_fallback_doubles_max_tokens_cap():
 
 
 def test_reasoning_model_gets_medium_effort():
-    validator = _fallback_validator(llm_callable="gpt-5.6-sol")
+    validator = _fallback_validator(llm_callable="gpt-6-luna")
     with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
         mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
         validator._validate("How do I make pasta?")

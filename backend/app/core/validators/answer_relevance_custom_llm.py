@@ -31,8 +31,10 @@ DEFAULT_PROMPT_TEMPLATE = (
 )
 
 # Room for a one-word YES/NO plus the hidden reasoning tokens that reasoning
-# models (e.g. gpt-5.6-sol) count against the same completion budget.
-_MAX_TOKENS = 512
+# models count against the same completion budget. gpt-6-luna peaked at ~430
+# (Nov 2026 eval), too close to the old 512 cap; an exhausted budget returns an
+# empty reply, which fails the check.
+_MAX_TOKENS = 1024
 _REASONING_EFFORT = "medium"
 
 
