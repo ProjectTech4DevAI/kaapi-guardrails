@@ -5,7 +5,10 @@ from pydantic import Field
 
 from app.core.config import settings
 from app.core.enum import GuardrailOnFail
-from app.core.validators.config.base_validator_config import BaseValidatorConfig
+from app.core.validators.config.base_validator_config import (
+    BaseValidatorConfig,
+    LLMCallable,
+)
 from app.core.validators.topic_relevance_llm import TopicRelevanceLLM
 
 
@@ -13,7 +16,7 @@ class TopicRelevanceLLMSafetyValidatorConfig(BaseValidatorConfig):
     type: Literal["topic_relevance_llm"]
     on_fail: GuardrailOnFail = GuardrailOnFail.Rephrase
     configuration: Optional[str] = None
-    llm_callable: str = settings.DEFAULT_LLM_CALLABLE
+    llm_callable: LLMCallable = settings.DEFAULT_LLM_CALLABLE
     threshold: int = Field(default=settings.TOPIC_RELEVANCE_LLM_THRESHOLD, ge=1, le=3)
     prompt_schema_version: int = Field(default=2, ge=1)
     topic_relevance_config_id: Optional[UUID] = None

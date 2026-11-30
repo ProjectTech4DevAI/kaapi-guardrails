@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from string import Formatter
 
 from guardrails import OnFailAction
 from guardrails.validators import (
@@ -62,8 +63,15 @@ class AnswerRelevanceCustomLLM(Validator):
             return FailResult(error_message=ANSWER_RELEVANCE_EMPTY_FIELDS_ERROR)
 
         try:
+            # Bare {name} fields only: a format spec such as {query:>4000000000}
+            # would allocate gigabytes, and {query.attr} walks object internals.
+            for _, field, spec, conversion in Formatter().parse(self.prompt_template):
+                if field is not None and (
+                    spec or conversion or not field.isidentifier()
+                ):
+                    raise KeyError(field)
             prompt = self.prompt_template.format(query=query, answer=answer)
-        except KeyError as e:
+        except (KeyError, ValueError) as e:
             return FailResult(
                 error_message=ANSWER_RELEVANCE_MISSING_PLACEHOLDER_TEMPLATE.format(
                     placeholder=e

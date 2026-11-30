@@ -1,8 +1,16 @@
+from functools import lru_cache
 from typing import Literal, Optional
 
+import guardrails_ai.nsfw_text.main as _nsfw_main
 from guardrails_ai.nsfw_text import NSFWText
 
 from app.core.validators.config.base_validator_config import BaseValidatorConfig
+
+# NSFWText() loads a new pipeline in every __init__, i.e. on every request.
+# ponytail: patches the library's module global to share one pipeline per model;
+# replace with a constructor argument if the library ever accepts one.
+if not hasattr(_nsfw_main.pipeline, "cache_info"):
+    _nsfw_main.pipeline = lru_cache(maxsize=4)(_nsfw_main.pipeline)
 
 
 class NSFWTextSafetyValidatorConfig(BaseValidatorConfig):
