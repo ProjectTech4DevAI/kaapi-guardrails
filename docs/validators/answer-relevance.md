@@ -198,6 +198,14 @@ Live run against the OpenAI API (November 2026), default prompt template, compar
 - **No empty or cut-off replies** in 300 `gpt-6-luna` calls. Its highest usage was 428 tokens, so the limit was raised from 512 to 1024 to keep headroom.
 - **`gpt-6-luna` is about 1.5x slower** than `gpt-5.6-sol` per call, with a longer slow tail. Expect roughly 2–8s per call.
 
+**Repeat check on a smaller set (December 2026).** `gpt-5.6-sol` was run three times on 50 of the pairs above: 26 correct and 24 mismatched, balanced across domains.
+
+| Model | Accuracy | F1 | Wrong results | Latency (typical / slowest 5%) | Output tokens, highest |
+|---|---|---|---|---|---|
+| `gpt-5.6-sol` (`reasoning_effort="medium"`) | 0.88–0.90 | 0.87–0.89 | 5–6 | 1.1–1.2s / 2.0–2.5s | 143 (133 reasoning) |
+
+This matches the full-set result. No wrong answer passed; every error was a correct answer being rejected.
+
 ---
 
 ## When to Use This Validator
