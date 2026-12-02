@@ -75,7 +75,7 @@ You can validate at two points in the LLM flow.
 **Input validation** (before the LLM):
 - Catches jailbreaks, abusive prompts, off-topic requests and PII in user queries
 - Cheaper: stops bad prompts before spending LLM tokens
-- Validators: `uli_slur_match`, `ban_list`, `topic_relevance`, `llamaguard_7b`, `pii_remover`
+- Validators: `uli_slur_match`, `ban_list`, `topic_relevance`, `pii_remover`
 
 **Output validation** (after the LLM):
 - Catches model hallucinations, biased language, toxic content
@@ -92,8 +92,8 @@ A critical design decision is choosing the right type of validator for your use 
 
 | Type | Speed | Cost | Explainable | Nuanced | Examples |
 |------|-------|------|------------|---------|---------|
-| Lexical / regex | Fast | Free | Yes | No | `uli_slur_match`, `ban_list`, `profanity_free` |
-| Embeddings / ML model | Fast | Low | Partial | Partial | `nsfw_text`, `llamaguard_7b` |
+| Lexical / regex | Fast | Free | Yes | No | `uli_slur_match`, `ban_list` |
+| Embeddings / ML model | Fast | Low | Partial | Partial | `nsfw_text` |
 | LLM critic | Slow | Medium | Yes | Yes | `topic_relevance`, `llm_critic` |
 
 **Rule of thumb:** Start with deterministic validators. Add LLM-based validators only for cases where context and nuance matter — and always put them last in the chain.

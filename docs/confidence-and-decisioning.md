@@ -42,9 +42,7 @@ Each metric receives a score from 0 to `max_score`. The pipeline fails if any me
 
 - `uli_slur_match` — match found or not
 - `ban_list` — banned word found or not
-- `profanity_free` — profanity detected or not
 - `gender_assumption_bias` — gendered term found or not
-- `llamaguard_7b` — safe or unsafe per policy
 
 ---
 

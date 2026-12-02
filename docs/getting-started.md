@@ -34,7 +34,7 @@ You can validate **inputs** (before the LLM sees them), **outputs** (before user
 - Docker and Docker Compose
 - `uv` for Python package management
 - OpenAI API key (for LLM-based validators: `topic_relevance`, `llm_critic`)
-- Guardrails Hub API key (for hub validators: `ban_list`, `llamaguard_7b`, `nsfw_text`, `profanity_free`)
+- Guardrails Hub API key (for hub validators: `ban_list`, `nsfw_text`)
 
 ---
 

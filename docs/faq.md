@@ -54,7 +54,7 @@ Don't use them when:
 
 **1. Put cheap validators first.** Lexical validators (< 10ms) before ML models (100–300ms) before LLM critics (500ms–2s).
 
-**2. Only validate what you need.** Don't run `llamaguard_7b` on every request if most of your traffic is safe. Consider running it only when faster validators pass a borderline score.
+**2. Only validate what you need.** Don't run `nsfw_text` on every request if most of your traffic is safe. Consider running it only when faster validators pass a borderline score.
 
 **3. Use the default `gpt-5.6-sol`** for LLM validators rather than a larger custom model.
 
@@ -80,7 +80,7 @@ Currently, explicit multilingual support is available for English and Hindi via 
 
 - `pii_remover` (Presidio) has some multilingual entity support — check Presidio's documentation for your language
 - `nsfw_text` uses an XLM-R based model that supports 100+ languages
-- `llamaguard_7b` and `llm_critic` work in any language the underlying LLM supports
+- `llm_critic` works in any language the underlying LLM supports
 - `ban_list` matches strings exactly — add terms in any language or script
 
 For a language not covered by `uli_slur_match`, consider building a [custom validator](custom-validators.md) backed by a language-specific moderation API or dataset.

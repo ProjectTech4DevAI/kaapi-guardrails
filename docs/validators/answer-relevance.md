@@ -211,7 +211,7 @@ Live run against the OpenAI API (October 2026), default prompt template, compari
 
 **Don't use it for:**
 - Input validation — it requires both a query AND an answer
-- Catching toxic or unsafe content — use `uli_slur_match`, `llamaguard_7b`, etc.
+- Catching toxic or unsafe content — use `uli_slur_match`, `content_safety`, etc.
 - Checking factual accuracy — use `llm_critic` with a `groundedness` metric
 
 ---

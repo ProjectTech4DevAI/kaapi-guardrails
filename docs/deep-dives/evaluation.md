@@ -178,7 +178,7 @@ print(f"p99:  {sorted(latencies)[int(len(latencies)*0.99)]*1000:.0f}ms")
 | Validator type | Expected latency |
 |----------------|-----------------|
 | Lexical (ban_list, uli_slur_match) | < 20ms |
-| ML model (nsfw_text, llamaguard_7b) | 100–400ms |
+| ML model (nsfw_text) | 100–400ms |
 | LLM critic (topic_relevance, llm_critic) | 500ms–3s |
 | Combined pipeline (all types) | 1–5s |
 
