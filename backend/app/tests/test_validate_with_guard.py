@@ -582,30 +582,6 @@ def test_all_validators_redact_input_from_error_message():
     assert input_text not in response.error
 
 
-def test_profanity_free_error_message_redacts_input():
-    """Case 2: when the failing validator is profanity_free, the original input
-    should be stripped from the error response (everything after the first colon is dropped).
-    """
-    unsafe_input = "this contains profane words"
-    error_msg = f"Profanity detected in: {unsafe_input}"
-
-    with patch(
-        "app.api.routes.guardrails.build_guard",
-        return_value=_build_mock_guard_with_fail_result("profanity_free", error_msg),
-    ), patch("app.api.routes.guardrails.add_validator_logs"):
-        response = _validate_with_guard(
-            payload=_build_payload(unsafe_input),
-            data=unsafe_input,
-            request_log_crud=mock_request_log_crud,
-            request_log_id=mock_request_log_id,
-            validator_log_crud=mock_validator_log_crud,
-            auth=mock_auth,
-        )
-
-    assert response.success is False
-    assert unsafe_input not in response.error
-
-
 def test_nsfw_exception_redacts_input():
     """Case 3: when an nsfw_text exception message contains the input, the original
     input should be stripped from the error response (everything after the first colon is dropped).
@@ -616,31 +592,6 @@ def test_nsfw_exception_redacts_input():
         "app.api.routes.guardrails.build_guard",
         side_effect=Exception(
             f"Validation failed for field with errors: The following sentences in your response were found to be NSFW:\n\n- {unsafe_input}"
-        ),
-    ):
-        response = _validate_with_guard(
-            payload=_build_payload(unsafe_input),
-            data=unsafe_input,
-            request_log_crud=mock_request_log_crud,
-            request_log_id=mock_request_log_id,
-            validator_log_crud=mock_validator_log_crud,
-            auth=mock_auth,
-        )
-
-    assert response.success is False
-    assert unsafe_input not in response.error
-
-
-def test_profanity_free_exception_redacts_input():
-    """Case 3: when a profanity_free exception message contains the input, the
-    original input should be stripped from the error response (everything after the first colon is dropped).
-    """
-    unsafe_input = "this contains profane words"
-
-    with patch(
-        "app.api.routes.guardrails.build_guard",
-        side_effect=Exception(
-            f"Validation failed for field with errors: Profanity detected in: {unsafe_input}"
         ),
     ):
         response = _validate_with_guard(

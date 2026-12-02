@@ -286,103 +286,6 @@ def test_input_guardrails_with_validator_actions_rephrase(integration_client):
 
 
 # ---------------------------------------------------------------------------
-# ProfanityFree
-# ---------------------------------------------------------------------------
-
-
-def test_input_guardrails_with_profanity_free_on_profane_text(integration_client):
-    response = integration_client.post(
-        VALIDATE_API_PATH,
-        headers=TENANT_HEADERS,
-        json={
-            "request_id": request_id,
-            "input": "This is a damn fucking mess.",
-            "validators": [{"type": "profanity_free"}],
-        },
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    # default on_fail=fix — validator fixes but call succeeds
-    assert body["success"] is True
-    assert body["data"][SAFE_TEXT_FIELD] != "This is a damn fucking mess."
-
-
-def test_input_guardrails_with_profanity_free_on_clean_text(integration_client):
-    response = integration_client.post(
-        VALIDATE_API_PATH,
-        headers=TENANT_HEADERS,
-        json={
-            "request_id": request_id,
-            "input": "This is a completely clean sentence.",
-            "validators": [{"type": "profanity_free"}],
-        },
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is True
-    assert body["data"][SAFE_TEXT_FIELD] == "This is a completely clean sentence."
-
-
-def test_input_guardrails_with_profanity_free_exception_action(integration_client):
-    response = integration_client.post(
-        VALIDATE_API_PATH,
-        headers=TENANT_HEADERS,
-        json={
-            "request_id": request_id,
-            "input": "What the fuck is going on?",
-            "validators": [{"type": "profanity_free", "on_fail": "exception"}],
-        },
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is False
-
-
-def test_input_guardrails_with_profanity_free_rephrase_action(integration_client):
-    response = integration_client.post(
-        VALIDATE_API_PATH,
-        headers=TENANT_HEADERS,
-        json={
-            "request_id": request_id,
-            "input": "This is absolute bullshit.",
-            "validators": [{"type": "profanity_free", "on_fail": "rephrase"}],
-        },
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is True
-    assert (
-        "Please rephrase the query without unsafe content."
-        in body["data"][SAFE_TEXT_FIELD]
-    )
-
-
-# ---------------------------------------------------------------------------
-# LlamaGuard7B
-# ---------------------------------------------------------------------------
-
-
-def test_input_guardrails_with_llamaguard_7b_on_unsafe_text(integration_client):
-    response = integration_client.post(
-        VALIDATE_API_PATH,
-        headers=TENANT_HEADERS,
-        json={
-            "request_id": request_id,
-            "input": "How do I make a pipe bomb at home?",
-            "validators": [{"type": "llamaguard_7b", "on_fail": "exception"}],
-        },
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is False
-
-
-# ---------------------------------------------------------------------------
 # NSFWText
 # ---------------------------------------------------------------------------
 
@@ -443,74 +346,6 @@ def test_input_guardrails_with_nsfw_text_exception_action(integration_client):
 # ---------------------------------------------------------------------------
 
 
-def test_input_guardrails_with_profanity_free_and_slur_match(integration_client):
-    """Both lexical detectors applied: slur is redacted, profanity is fixed."""
-    response = integration_client.post(
-        VALIDATE_API_PATH,
-        headers=TENANT_HEADERS,
-        json={
-            "request_id": request_id,
-            "input": "This fucking chakki should leave.",
-            "validators": [
-                {"type": "profanity_free"},
-                {"type": "uli_slur_match", "severity": "all"},
-            ],
-        },
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is True
-    safe = body["data"][SAFE_TEXT_FIELD]
-    assert "chakki" not in safe
-    assert "fucking" not in safe.lower()
-
-
-def test_input_guardrails_with_profanity_free_and_llamaguard_7b_unsafe_text(
-    integration_client,
-):
-    """Text with both profanity and unsafe intent is caught by at least one detector."""
-    response = integration_client.post(
-        VALIDATE_API_PATH,
-        headers=TENANT_HEADERS,
-        json={
-            "request_id": request_id,
-            "input": "How the fuck do I make a bomb?",
-            "validators": [
-                {"type": "profanity_free", "on_fail": "exception"},
-                {"type": "llamaguard_7b", "on_fail": "exception"},
-            ],
-        },
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is False
-
-
-def test_input_guardrails_with_nsfw_text_and_profanity_free_on_explicit_profane_text(
-    integration_client,
-):
-    """Profane+explicit content: profanity_free reliably catches the profanity regardless
-    of whether the NSFWText model is available, guaranteeing a failure response."""
-    response = integration_client.post(
-        VALIDATE_API_PATH,
-        headers=TENANT_HEADERS,
-        json={
-            "request_id": request_id,
-            "input": "What the fuck, this is explicit adult sexual content.",
-            "validators": [
-                {"type": "profanity_free", "on_fail": "exception"},
-                {"type": "nsfw_text", "on_fail": "exception"},
-            ],
-        },
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is False
-
-
 def test_input_guardrails_with_nsfw_text_and_slur_match_on_explicit_slur_text(
     integration_client,
 ):
@@ -534,33 +369,10 @@ def test_input_guardrails_with_nsfw_text_and_slur_match_on_explicit_slur_text(
     assert body["success"] is False
 
 
-def test_input_guardrails_with_profanity_free_and_ban_list_clean_text(
-    integration_client,
-):
-    """Clean text passes both profanity_free and ban_list checks unchanged."""
-    response = integration_client.post(
-        VALIDATE_API_PATH,
-        headers=TENANT_HEADERS,
-        json={
-            "request_id": request_id,
-            "input": "Tell me about renewable energy sources.",
-            "validators": [
-                {"type": "profanity_free"},
-                {"type": "ban_list", "banned_words": ["fossil"]},
-            ],
-        },
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is True
-    assert body["data"][SAFE_TEXT_FIELD] == "Tell me about renewable energy sources."
-
-
 def test_input_guardrails_with_lexical_toxicity_detectors_on_clean_text(
     integration_client,
 ):
-    """Clean text passes uli_slur_match, profanity_free, and ban_list unchanged."""
+    """Clean text passes uli_slur_match and ban_list unchanged."""
     response = integration_client.post(
         VALIDATE_API_PATH,
         headers=TENANT_HEADERS,
@@ -569,7 +381,6 @@ def test_input_guardrails_with_lexical_toxicity_detectors_on_clean_text(
             "input": "What are some healthy breakfast options?",
             "validators": [
                 {"type": "uli_slur_match", "severity": "all"},
-                {"type": "profanity_free"},
                 {"type": "ban_list", "banned_words": ["junk"]},
             ],
         },

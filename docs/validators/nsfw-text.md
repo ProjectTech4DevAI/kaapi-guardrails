@@ -173,5 +173,4 @@ The XLM-R model supports many languages but was primarily trained on English and
 | Pair with | Why |
 |-----------|-----|
 | `uli_slur_match` | Slurs + explicit content are different risk vectors — cover both |
-| `llamaguard_7b` with `no_sexual_content` | LlamaGuard provides a second opinion on borderline cases |
 | Place before `topic_relevance` | No point running LLM topic checks on content you'll block anyway |

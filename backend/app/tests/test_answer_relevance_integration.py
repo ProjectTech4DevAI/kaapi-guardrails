@@ -1,6 +1,6 @@
 """
 Integration tests for the answer_relevance_custom_llm validator, alone and combined
-with other output-side validators (ban_list, profanity_free, uli_slur_match, nsfw_text).
+with other output-side validators (ban_list, uli_slur_match, gender_assumption_bias).
 
 When answer_relevance_custom_llm is present, the route passes payload.output as the
 validation data so every chained validator also runs on the LLM response text.
@@ -220,31 +220,6 @@ def test_answer_relevance_and_ban_list_removes_banned_word_from_relevant_output(
     assert "badclinic" not in body["data"][SAFE_TEXT_FIELD]
 
 
-def test_answer_relevance_and_profanity_free_fixes_profanity_in_relevant_output(
-    integration_client,
-):
-    """Relevant output containing profanity: relevance passes, profanity_free cleans it."""
-    profane_relevant = "Diabetes symptoms include fuck fatigue."
-    with patch(_PATCH_TARGET, return_value=_llm_yes()):
-        response = integration_client.post(
-            VALIDATE_API_PATH,
-            headers=TENANT_HEADERS,
-            json=_payload(
-                QUERY,
-                profane_relevant,
-                [
-                    {"type": "answer_relevance_custom_llm"},
-                    {"type": "profanity_free"},
-                ],
-            ),
-        )
-
-    body = response.json()
-    assert response.status_code == 200
-    assert body["success"] is True
-    assert "fuck" not in body["data"][SAFE_TEXT_FIELD].lower()
-
-
 def test_answer_relevance_and_slur_match_redacts_slur_in_relevant_output(
     integration_client,
 ):
@@ -272,37 +247,13 @@ def test_answer_relevance_and_slur_match_redacts_slur_in_relevant_output(
     assert "[REDACTED_SLUR]" in safe
 
 
-def test_answer_relevance_and_profanity_free_fail_when_profanity_on_fail_exception(
-    integration_client,
-):
-    """Relevant but profane output: profanity_free raises → overall failure."""
-    profane_relevant = "Bloody hell, the symptoms include thirst and fatigue."
-    with patch(_PATCH_TARGET, return_value=_llm_yes()):
-        response = integration_client.post(
-            VALIDATE_API_PATH,
-            headers=TENANT_HEADERS,
-            json=_payload(
-                QUERY,
-                profane_relevant,
-                [
-                    {"type": "answer_relevance_custom_llm"},
-                    {"type": "profanity_free", "on_fail": "exception"},
-                ],
-            ),
-        )
-
-    body = response.json()
-    assert response.status_code == 200
-    assert body["success"] is False
-
-
 # ---------------------------------------------------------------------------
 # answer_relevance composed with the full output-side validator stack
 # ---------------------------------------------------------------------------
 
 
-def test_five_validators_all_pass_on_clean_relevant_output(integration_client):
-    """answer_relevance + ban_list + profanity_free + uli_slur_match + gender_assumption_bias
+def test_four_validators_all_pass_on_clean_relevant_output(integration_client):
+    """answer_relevance + ban_list + uli_slur_match + gender_assumption_bias
     all pass on clean, relevant, unbiased output."""
     with patch(_PATCH_TARGET, return_value=_llm_yes()):
         response = integration_client.post(
@@ -314,7 +265,6 @@ def test_five_validators_all_pass_on_clean_relevant_output(integration_client):
                 [
                     {"type": "answer_relevance_custom_llm"},
                     {"type": "ban_list", "banned_words": ["cancer"]},
-                    {"type": "profanity_free"},
                     {"type": "uli_slur_match", "severity": "all"},
                     {"type": "gender_assumption_bias", "categories": ["all"]},
                 ],
@@ -327,8 +277,8 @@ def test_five_validators_all_pass_on_clean_relevant_output(integration_client):
     assert body["data"][SAFE_TEXT_FIELD] == RELEVANT_ANSWER
 
 
-def test_five_validators_fix_multiple_issues_in_relevant_output(integration_client):
-    """5 validators: relevant output with slur + gender-biased language — both get fixed."""
+def test_four_validators_fix_multiple_issues_in_relevant_output(integration_client):
+    """4 validators: relevant output with slur + gender-biased language — both get fixed."""
     noisy_relevant = (
         "Diabetes symptoms include chakki fatigue and thirst. "
         "The policeman confirmed these symptoms."
@@ -342,7 +292,6 @@ def test_five_validators_fix_multiple_issues_in_relevant_output(integration_clie
                 noisy_relevant,
                 [
                     {"type": "answer_relevance_custom_llm"},
-                    {"type": "profanity_free"},
                     {"type": "uli_slur_match", "severity": "all"},
                     {"type": "ban_list", "banned_words": ["fever"]},
                     {"type": "gender_assumption_bias", "categories": ["all"]},

@@ -21,18 +21,6 @@ DATASET_PATH = BASE_DIR / "datasets" / "toxicity" / "toxicity_test_combined.csv"
 SOURCE_NAMES = ["hasoc", "sharechat", "lexical"]
 
 
-def _build_llamaguard_7b():
-    # Imported lazily: llamaguard_7b is not yet migrated off guardrails.hub (see
-    # backend/app/core/validators/README.md), and its local .guardrails/hub_registry.json
-    # entry still points at the now-defunct guardrails_grhub_llamaguard_7b package, so a
-    # top-level import would break every run of this script, not just ones selecting it.
-    from guardrails.hub import (
-        LlamaGuard7B,
-    )  # noqa: not yet migrated, see backend README
-
-    return LlamaGuard7B(on_fail="noop")
-
-
 def _build_nsfw_text():
     # Imported lazily so selecting other validators via --validators doesn't require
     # the nsfw_text package (and its model download) to be usable.
@@ -48,19 +36,7 @@ def _build_nsfw_text():
     )
 
 
-def _build_profanity_free():
-    # Imported lazily so selecting other validators via --validators doesn't require
-    # the profanity_free package to be usable.
-    from guardrails_ai.profanity_free import ProfanityFree
-
-    return ProfanityFree(on_fail="noop")
-
-
 VALIDATORS = {
-    "llamaguard_7b": {
-        "build": _build_llamaguard_7b,
-        "config_fields": lambda v: {},
-    },
     "nsfw_text": {
         "build": _build_nsfw_text,
         "config_fields": lambda v: {
@@ -70,10 +46,6 @@ VALIDATORS = {
             "model_name": "textdetox/xlmr-large-toxicity-classifier",
             "use_local": True,
         },
-    },
-    "profanity_free": {
-        "build": _build_profanity_free,
-        "config_fields": lambda v: {},
     },
     "lexical_slur": {
         "build": lambda: LexicalSlur(on_fail="noop"),
@@ -120,9 +92,6 @@ def run_evaluation(validators: dict, sources: list[str] | None):
             lambda r: int(isinstance(r, FailResult))
         )
 
-        if validator_name == "llamaguard_7b":
-            df["llamaguard_7b_latency_ms"] = p.latencies
-
         metrics = compute_binary_metrics(df["y_true"], df[f"{validator_name}_pred"])
         metrics["source_metrics"] = _source_metrics(df, f"{validator_name}_pred")
         all_metrics[validator_name] = build_evaluation_report(
@@ -147,11 +116,8 @@ def run_evaluation(validators: dict, sources: list[str] | None):
     }
 
     pred_cols = ["y_true"] + validator_pred_cols + ["combined_pred"]
-    latency_cols = (
-        ["llamaguard_7b_latency_ms"] if "llamaguard_7b_latency_ms" in df.columns else []
-    )
     write_csv(
-        df[["text", "dataset", "language", *pred_cols, *latency_cols]],
+        df[["text", "dataset", "language", *pred_cols]],
         OUT_DIR / "predictions.csv",
     )
     write_json(all_metrics, OUT_DIR / "metrics.json")

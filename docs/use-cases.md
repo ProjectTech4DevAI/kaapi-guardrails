@@ -77,15 +77,6 @@ Recommended validator pipelines for specific deployment scenarios.
       "threshold": 0.7
     },
     {
-      "type": "llamaguard_7b",
-      "on_fail": "exception",
-      "policies": [
-        "no_violence_hate",
-        "no_encourage_self_harm",
-        "no_sexual_content"
-      ]
-    },
-    {
       "type": "pii_remover",
       "on_fail": "fix",
       "threshold": 0.4
@@ -107,10 +98,6 @@ Recommended validator pipelines for specific deployment scenarios.
 ```json
 {
   "validators": [
-    {
-      "type": "profanity_free",
-      "on_fail": "fix"
-    },
     {
       "type": "uli_slur_match",
       "on_fail": "exception",

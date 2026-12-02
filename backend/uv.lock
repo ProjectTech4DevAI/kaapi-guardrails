@@ -138,46 +138,6 @@ wheels = [
 ]
 
 [[package]]
-name = "alt-profanity-check"
-version = "1.7.2"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.11' and sys_platform != 'darwin'",
-    "python_full_version < '3.11' and sys_platform == 'darwin'",
-]
-dependencies = [
-    { name = "joblib", version = "1.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "scikit-learn", version = "1.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/89/5e/3118eceabf5f2b46208bcf9ff4436964486f26b7ceb03c0e293b27c7fb9c/alt_profanity_check-1.7.2.tar.gz", hash = "sha256:f2569e4cc8dfb1813b384ad59e88c5929216354b68213016acd00d2196357f14", size = 759265, upload-time = "2025-09-11T13:40:55.709Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/42/e7/0c4d8470b15cd3160ec2fe157833b12d2172c31d53f6471e51b2c8c9e24b/alt_profanity_check-1.7.2-py3-none-any.whl", hash = "sha256:444cfd8cfd8007a6b54ea96b3695aefcdb1dd7e54e0ed4d2140745b77a0b273a", size = 758613, upload-time = "2025-09-11T13:40:53.865Z" },
-]
-
-[[package]]
-name = "alt-profanity-check"
-version = "1.8.0"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.13' and sys_platform == 'win32'",
-    "python_full_version >= '3.11' and python_full_version < '3.13' and sys_platform == 'win32'",
-    "python_full_version >= '3.13' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11' and python_full_version < '3.13' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version >= '3.11' and python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version >= '3.13' and sys_platform == 'darwin'",
-    "python_full_version >= '3.11' and python_full_version < '3.13' and sys_platform == 'darwin'",
-]
-dependencies = [
-    { name = "joblib", version = "1.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "scikit-learn", version = "1.8.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/b7/4d/2c76f3a39ace363d25dbba5cd908140bfb0a0576dc850a1e1b680916cd59/alt_profanity_check-1.8.0.tar.gz", hash = "sha256:bdfcd0f9ca205065b2dcf05b5cfb5f4fe2528ebe4b0b4d3c6649334ab8159c82", size = 759273, upload-time = "2026-01-14T15:29:35.356Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/95/6e4482366491517b74b75158dbd5fdbeb937e088798e8a5a6aaf212d60e4/alt_profanity_check-1.8.0-py3-none-any.whl", hash = "sha256:341065c14ccc231ddba9f963482ea1899cffbdb2d4db2e459f01bddaeb3a2c23", size = 758642, upload-time = "2026-01-14T15:29:33.802Z" },
-]
-
-[[package]]
 name = "annotated-doc"
 version = "0.0.4"
 source = { registry = "https://pypi.org/simple" }
@@ -226,7 +186,6 @@ dependencies = [
     { name = "guardrails-ai-ban-list" },
     { name = "guardrails-ai-llm-critic" },
     { name = "guardrails-ai-nsfw-text" },
-    { name = "guardrails-ai-profanity-free" },
     { name = "httpx" },
     { name = "huggingface-hub" },
     { name = "jinja2" },
@@ -284,7 +243,6 @@ requires-dist = [
     { name = "guardrails-ai-ban-list", specifier = ">=0.1.0" },
     { name = "guardrails-ai-llm-critic", specifier = ">=0.1.0" },
     { name = "guardrails-ai-nsfw-text", specifier = ">=0.1.0" },
-    { name = "guardrails-ai-profanity-free", specifier = ">=0.1.0" },
     { name = "httpx", specifier = ">=0.25.1,<1.0.0" },
     { name = "huggingface-hub", specifier = ">=1.5.0,<2.0" },
     { name = "jinja2", specifier = ">=3.1.4,<4.0.0" },
@@ -1455,20 +1413,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/e3/48/0bb6f01642f702ad92bb38cc1758533b3e55c1cc2c310851a7af4d36e317/guardrails_ai_nsfw_text-0.1.0.tar.gz", hash = "sha256:7ca73b4f83af1a9cb4b8f55595c25ce48535c67bf32e9c091f8cb49618d9acb4", size = 7445, upload-time = "2026-07-02T03:21:53.097Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/42/18/febbd6227b99d233fff814f09a9c36cca2f89cb4029aa7032313bdda44ad/guardrails_ai_nsfw_text-0.1.0-py3-none-any.whl", hash = "sha256:b99ed23a87ef81eb6186eaea0303c814dbd28e710dfb4d1a5cb90b6e096caa1d", size = 7514, upload-time = "2026-07-02T03:21:51.942Z" },
-]
-
-[[package]]
-name = "guardrails-ai-profanity-free"
-version = "0.1.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "alt-profanity-check", version = "1.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "alt-profanity-check", version = "1.8.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "guardrails-ai" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/f8/c5/83032bbae451fffb77afbca46904f2254137e4fef0f604b36f092e05440a/guardrails_ai_profanity_free-0.1.0.tar.gz", hash = "sha256:a38915ad059c41fe2d89bfaf2ba52e14985fd98335373daf10f34d302bcaa002", size = 3899, upload-time = "2026-07-03T13:54:03.984Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/93/b5/89d8d6816abbc49bcdbfa0d7fe93d1950cab018d10d1ee01f2fad48ff3d1/guardrails_ai_profanity_free-0.1.0-py3-none-any.whl", hash = "sha256:ab2ebc20270500c2a6f0b29f9cbd116fe5591cf398b4d5bdce717a71c8974aec", size = 4038, upload-time = "2026-07-03T13:54:02.787Z" },
 ]
 
 [[package]]

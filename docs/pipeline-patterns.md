@@ -23,17 +23,13 @@ Copy-paste pipelines for common deployment scenarios.
       "on_fail": "fix",
       "languages": ["en", "hi"],
       "severity": "high"
-    },
-    {
-      "type": "profanity_free",
-      "on_fail": "fix"
     }
   ]
 }
 ```
 
 **Expected latency:** < 100ms  
-**Coverage:** High-severity slurs, profanity, custom banned terms  
+**Coverage:** High-severity slurs, custom banned terms  
 **Trade-off:** Misses nuanced cases (context-dependent harm, NSFW without explicit words)
 
 ---
@@ -54,27 +50,18 @@ Copy-paste pipelines for common deployment scenarios.
       "severity": "all"
     },
     {
-      "type": "profanity_free",
-      "on_fail": "fix"
-    },
-    {
       "type": "nsfw_text",
       "on_fail": "exception",
       "threshold": 0.8,
       "validation_method": "sentence"
-    },
-    {
-      "type": "llamaguard_7b",
-      "on_fail": "exception",
-      "policies": ["no_violence_hate", "no_sexual_content", "no_encourage_self_harm"]
     }
   ]
 }
 ```
 
 **Expected latency:** 300–800ms  
-**Coverage:** Slurs, profanity, NSFW, violence, hate speech, self-harm  
-**Trade-off:** Higher cost per request; requires Guardrails Hub for LlamaGuard
+**Coverage:** Slurs, NSFW  
+**Trade-off:** Higher cost per request
 
 ---
 
@@ -231,11 +218,11 @@ Different validators in the same pipeline can use different on_fail actions. Thi
   "validators": [
     { "type": "pii_remover", "on_fail": "fix" },        // silently fix
     { "type": "uli_slur_match", "on_fail": "rephrase" }, // ask user to rewrite
-    { "type": "llamaguard_7b", "on_fail": "exception" }  // hard block
+    { "type": "nsfw_text", "on_fail": "exception" }      // hard block
   ]
 }
 ```
 
-If `llamaguard_7b` fires, the pipeline stops and returns an error. If only `uli_slur_match` fires, the user sees the rephrase prompt. If only `pii_remover` fires, the fixed text is returned silently.
+If `nsfw_text` fires, the pipeline stops and returns an error. If only `uli_slur_match` fires, the user sees the rephrase prompt. If only `pii_remover` fires, the fixed text is returned silently.
 
 The last on_fail that fires wins in terms of the response behavior.

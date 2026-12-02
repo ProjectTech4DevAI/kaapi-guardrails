@@ -160,9 +160,7 @@ ValidatorConfigItem = (
     | BanListSafetyValidatorConfig
     | TopicRelevanceSafetyValidatorConfig
     | LLMCriticSafetyValidatorConfig
-    | LlamaGuard7BSafetyValidatorConfig
     | NSFWTextSafetyValidatorConfig
-    | ProfanityFreeSafetyValidatorConfig
 )
 ```
 
@@ -239,7 +237,7 @@ Two auth schemes are used:
 |----------|----------|-------------|
 | `AUTH_TOKEN` | Yes | Bearer token for main API |
 | `OPENAI_API_KEY` | For LLM validators | Used by `topic_relevance` and `llm_critic` |
-| `GUARDRAILS_HUB_API_KEY` | For hub validators | Required for `ban_list`, `llamaguard_7b`, `nsfw_text`, `profanity_free` |
+| `GUARDRAILS_HUB_API_KEY` | For hub validators | Required for `ban_list`, `nsfw_text` |
 | `POSTGRES_*` | Yes | Database connection settings |
 
 ---

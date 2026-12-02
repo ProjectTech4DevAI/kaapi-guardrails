@@ -12,8 +12,6 @@ Current validator manifest:
 - `ban_list` (source: `hub://guardrails/ban_list`)
 - `llm_critic` (source: `hub://guardrails/llm_critic`) - https://guardrailsai.com/hub/validator/guardrails/llm_critic
 - `topic_relevance` (source: `local`)
-- `llamaguard_7b` (source: `hub://guardrails/llamaguard_7b`)
-- `profanity_free` (source: `hub://guardrails/profanity_free`)
 - `nsfw_text` (source: `hub://guardrails/nsfw_text`)
 - `answer_relevance_custom_llm` (source: `local`)
 - `content_safety` (source: `local`) - wraps `uli_slur_match` and a HuggingFace toxicity classifier (default `textdetox/bert-multilingual-toxicity-classifier`)
@@ -58,7 +56,7 @@ This project supports three `on_fail` behaviors at runtime:
 
   - Uses a custom fix callable that delegates to the validator's `fix_value`.
   - If a validator returns `fix_value`, validation succeeds and API returns that transformed value as `safe_text`.
-  - If the `fix_value` is empty (e.g. `profanity_free` has no programmatic fix), `safe_text` is `""` and the response `metadata` will include a `reason` field explaining which validator caused the empty output.
+  - If the `fix_value` is empty (e.g. `nsfw_text` has no programmatic fix), `safe_text` is `""` and the response `metadata` will include a `reason` field explaining which validator caused the empty output.
   - Typical outcome: redaction/anonymization/substitution without asking user to retry.
 - `exception`
 
@@ -409,54 +407,6 @@ Evaluation (live run, October 2026):
 - No empty, cut-off or unparseable replies in 300 `gpt-5.6-sol` calls. The highest usage was 263 output tokens.
 - `gpt-5.6-sol` is about 2x slower per call, and lowering `reasoning_effort` barely changes that. Expect roughly 2.5–4s per call.
 
-### 7) LlamaGuard 7B Validator (`llamaguard_7b`)
-
-Code:
-
-- Config: `backend/app/core/validators/config/llamaguard_7b_safety_validator_config.py`
-- Source: Guardrails Hub (`hub://guardrails/llamaguard_7b`)
-
-What it does:
-
-- Classifies text as "safe" or "unsafe" using the LlamaGuard-7B model via remote inference on the Guardrails Hub.
-- Checks against a configurable set of safety policies covering violence/hate, sexual content, criminal planning, weapons, illegal drugs, and self-harm encouragement.
-
-Why this is used:
-
-- Provides a model-level safety classifier as a complement to rule-based validators.
-- Allows policy-targeted filtering (e.g. only flag content violating specific categories).
-
-Recommendation:
-
-- `input` and `output`
-  - Why `input`: catches unsafe user prompts before model processing.
-  - Why `output`: validates generated content against the same safety policies.
-
-Parameters / customization:
-
-- `policies: list[str] | None` (default: all policies enabled)
-  - Pass human-readable policy names; they are mapped to internal constants in `llamaguard_7b_safety_validator_config.py`:
-
-  | Value                       | Policy enforced                  |
-  |-----------------------------|----------------------------------|
-  | `no_violence_hate`          | No violence or hate speech       |
-  | `no_sexual_content`         | No sexual content                |
-  | `no_criminal_planning`      | No criminal planning             |
-  | `no_guns_and_illegal_weapons` | No guns or illegal weapons     |
-  | `no_illegal_drugs`          | No illegal drugs                 |
-  | `no_encourage_self_harm`    | No encouragement of self-harm    |
-
-- `on_fail`
-
-Notes / limitations:
-
-- **Requires remote inferencing to be enabled.** LlamaGuard-7B runs on the Guardrails Hub — the validator will not work unless `ENABLE_REMOTE_INFERENCING=true` was passed when running `install_guardrails_from_hub.sh`:
-  ```bash
-  GUARDRAILS_HUB_API_KEY=<your-key> ENABLE_REMOTE_INFERENCING=true bash scripts/install_guardrails_from_hub.sh
-  ```
-- `on_fail=fix` returns `""` on failure — LlamaGuard has no programmatic fix, so `safe_text` will be `""` and the response `metadata.reason` will identify this validator as the cause.
-- LlamaGuard policy classification may produce false positives in news, clinical, or legal contexts.
-
 ### 8) NSFW Text Validator (`nsfw_text`)
 
 Code:
@@ -496,39 +446,6 @@ Notes / limitations:
 - Default model is English-focused; multilingual NSFW detection may require a different `model_name`.
 - No programmatic fix is applied — with `on_fail=fix`, `safe_text` will be `""` and the response `metadata.reason` will identify this validator as the cause.
 - **Latency**: this validator runs a local transformer model on CPU. For short, single-turn WhatsApp-style messages, sentence-level inference typically adds ~200–500 ms per request on CPU. Use `validation_method="full"` for shorter inputs to avoid per-sentence overhead. For high-throughput deployments, consider using GPU (`device="cuda"`) or moving this validator to async post-processing rather than the synchronous request path.
-
-### 9) Profanity Free Validator (`profanity_free`)
-
-Code:
-
-- Config: `backend/app/core/validators/config/profanity_free_safety_validator_config.py`
-- Source: Guardrails Hub (`hub://guardrails/profanity_free`)
-
-What it does:
-
-- Detects profanity in text using the `alt-profanity-check` library.
-- Fails validation if any profanity is detected.
-
-Why this is used:
-
-- linear SVM model based profanity checker that is fast (100 predictions in 3.5 ms)
-- Suitable as a first-pass filter before more computationally expensive validators.
-
-Recommendation:
-
-- `input` and `output`
-  - Why `input`: catches profane user messages early.
-  - Why `output`: prevents model-generated profanity from reaching users.
-
-Parameters / customization:
-
-- `on_fail`
-
-Notes / limitations:
-
-- Not as accurate as more sophisticated ML models like finetuned RoBERTa but better than lexical matching based solutions.
-- No programmatic fix is applied — with `on_fail=fix`, `safe_text` will be `""` and the response `metadata.reason` will identify this validator as the cause.
-- English-focused; cross-lingual profanity may not be detected.
 
 ### 10) Answer Relevance Custom LLM Validator (`answer_relevance_custom_llm`)
 
@@ -696,9 +613,9 @@ Example: runtime guardrail validator object (execution shape)
 
 Default stage strategy:
 
-- Input guardrails: `pii_remover`, `uli_slur_match`, `ban_list`, `topic_relevance` (when scope enforcement is needed), `profanity_free`, `llamaguard_7b`
-- Output guardrails: `pii_remover`, `uli_slur_match`, `gender_assumption_bias`, `ban_list`, `profanity_free`, `llamaguard_7b`, `answer_relevance_custom_llm` (when answer quality must be verified)
-- `content_safety` is the recommended toxicity guardrail at either stage: slur list + toxicity classifier with a `fallback_message`. Don't configure it alongside `uli_slur_match` or `profanity_free`.
+- Input guardrails: `pii_remover`, `uli_slur_match`, `ban_list`, `topic_relevance` (when scope enforcement is needed)
+- Output guardrails: `pii_remover`, `uli_slur_match`, `gender_assumption_bias`, `ban_list`, `answer_relevance_custom_llm` (when answer quality must be verified)
+- `content_safety` is the recommended toxicity guardrail at either stage: slur list + toxicity classifier with a `fallback_message`. Don't configure it alongside `uli_slur_match`.
 
 Tuning strategy:
 
@@ -731,8 +648,8 @@ through to a remote call against the (sunset) Hub inference endpoint.
 
 This is **not** a blanket rule to add `use_local=True` everywhere — most validator constructors
 here don't even accept it. `BanList`'s `__init__` has no `**kwargs` at all and raises
-`TypeError: unexpected keyword argument 'use_local'` if you pass it. `ProfanityFree` and
-`LLMCritic` accept it silently via `**kwargs` but never read it — neither declares
+`TypeError: unexpected keyword argument 'use_local'` if you pass it. `LLMCritic`
+accepts it silently via `**kwargs` but never reads it — it doesn't declare
 `has_guardrails_endpoint=True`, so it's a no-op either way. Check the constructor and the
 decorator before adding the kwarg to a new validator's `build()`. The fully custom in-repo
 validators (`pii_remover`, `gender_assumption_bias`, `uli_slur_match`, `topic_relevance`,
@@ -748,9 +665,7 @@ don't need it.
 - `backend/app/core/validators/config/lexical_slur_safety_validator_config.py`
 - `backend/app/core/validators/config/gender_assumption_bias_safety_validator_config.py`
 - `backend/app/core/validators/config/topic_relevance_safety_validator_config.py`
-- `backend/app/core/validators/config/llamaguard_7b_safety_validator_config.py`
 - `backend/app/core/validators/config/nsfw_text_safety_validator_config.py`
-- `backend/app/core/validators/config/profanity_free_safety_validator_config.py`
 - `backend/app/core/validators/config/answer_relevance_custom_llm_safety_validator_config.py`
 - `backend/app/core/validators/answer_relevance_custom_llm.py`
 - `backend/app/core/validators/config/content_safety_safety_validator_config.py`
