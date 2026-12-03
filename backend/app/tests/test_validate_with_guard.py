@@ -710,8 +710,7 @@ def test_resolve_validator_configs_rejects_topic_relevance_config_used_for_answe
 
 
 def test_erroring_validator_is_skipped_and_chain_continues():
-    # Expired OpenAI key: topic_relevance_llm's LLM call raises, it is SKIPPED, the text passes
-    # through unchanged, and the next validator still runs.
+    # Expired key: SKIPPED, text unchanged, next validator still runs.
     import litellm
     from guardrails import Guard
 

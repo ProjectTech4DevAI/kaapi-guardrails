@@ -140,13 +140,12 @@ def _llm_error(cls):
         _llm_error(litellm.Timeout),
         _llm_error(litellm.ServiceUnavailableError),
         _llm_error(litellm.InternalServerError),
-        # OpenAI's revoked/wrong-project key comes back as a plain BadRequestError.
+        # Revoked key.
         _llm_error(litellm.BadRequestError),
     ],
     ids=lambda e: type(e).__name__,
 )
 def test_skips_when_llm_unreachable(validator, exc):
-    # LLM unreachable (e.g. expired key): skipped, text passes, not flagged.
     with patch(
         "app.core.validators.topic_relevance_llm.completion", side_effect=exc
     ):
@@ -162,8 +161,7 @@ def test_skips_when_llm_unreachable(validator, exc):
 @pytest.mark.parametrize(
     "exc",
     [
-        # Input-caused BadRequestError subclasses: a caller must not be able to
-        # trigger a skip with an oversized or filter-tripping message.
+        # Input-caused errors must not skip.
         _llm_error(litellm.ContextWindowExceededError),
         _llm_error(litellm.ContentPolicyViolationError),
         _llm_error(litellm.RateLimitError),

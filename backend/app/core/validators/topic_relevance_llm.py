@@ -59,12 +59,7 @@ _REASONING_EFFORT = "medium"
 # gpt-5.6-sol usage at medium effort (max ~260) so it only stops runaway calls;
 # doubled when localized_fallback is requested.
 _MAX_TOKENS = 1024
-# LLM-call errors the end user can't cause (LLM unreachable, key/account broken):
-# these skip the check, as does a plain BadRequestError (OpenAI's reply for a
-# revoked/wrong-project key). Its subclasses (ContextWindowExceededError,
-# ContentPolicyViolationError, ...) are input-caused, hence `type(e) is` below.
-# Anything else, rate limits included, still fails, so a caller can't trigger a
-# skip with crafted input.
+# Errors the caller can't trigger: these skip, everything else fails.
 _SKIP_ERRORS = (
     litellm.AuthenticationError,
     litellm.PermissionDeniedError,
@@ -173,10 +168,9 @@ class TopicRelevanceLLM(Validator):
             response = completion(**kwargs)
         except Exception as e:
             name = type(e).__name__
+            # Plain BadRequestError = revoked key; its subclasses are input-caused.
             if not (isinstance(e, _SKIP_ERRORS) or type(e) is litellm.BadRequestError):
                 return FailResult(error_message=f"LLM call failed: {name}")
-            # LLM unreachable (e.g. expired API key): skip this check rather than
-            # block every message. The route reports it as outcome SKIPPED.
             logger.error("topic_relevance_llm skipped: LLM call failed with %s", name)
             return PassResult(
                 metadata={

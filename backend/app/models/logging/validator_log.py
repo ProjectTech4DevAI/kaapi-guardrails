@@ -13,8 +13,7 @@ from app.utils import now
 class ValidatorOutcome(str, Enum):
     PASS = "PASS"
     FAIL = "FAIL"
-    # Validator's LLM was unreachable (e.g. expired API key; today only
-    # topic_relevance_llm); text passed through unchecked.
+    # LLM unreachable; text passed through unchecked.
     SKIPPED = "SKIPPED"
 
 
