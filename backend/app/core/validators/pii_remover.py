@@ -31,6 +31,7 @@ from presidio_analyzer.predefined_recognizers.country_specific.india.in_voter_re
 )
 
 from app.core.enum import PIIEntityType
+from app.core.validators.skip_on_error import SkipOnError
 
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
@@ -183,7 +184,7 @@ def _get_cached_analyzer(
 
 
 @register_validator(name="pii-remover", data_type="string")
-class PIIRemover(Validator):
+class PIIRemover(SkipOnError, Validator):
     """Anonymizes detected PII entities in the text with placeholders like <PERSON>."""
 
     def __init__(

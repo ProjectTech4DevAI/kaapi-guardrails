@@ -22,6 +22,7 @@ from app.core.validators.llm_utils import (
     supports_response_format,
     traced_completion as completion,
 )
+from app.core.validators.skip_on_error import SkipOnError
 
 _PROMPTS_DIR = Path(__file__).parent / "prompts" / "topic_relevance_llm"
 _CONFIG_PLACEHOLDER = "{{TOPIC_CONFIGURATION}}"
@@ -80,7 +81,7 @@ def _load_fallback_template() -> str:
 
 
 @register_validator(name="topic-relevance-llm", data_type="string")
-class TopicRelevanceLLM(Validator):
+class TopicRelevanceLLM(SkipOnError, Validator):
     """Validates topic scope via a direct LLM call, scored 1-3 against `threshold`.
 
     `prompt_schema_version` selects the scoring strategy: v1 = allowed topics
@@ -134,24 +135,23 @@ class TopicRelevanceLLM(Validator):
         if not value or not value.strip():
             return FailResult(error_message=EMPTY_MESSAGE_ERROR)
 
-        try:
-            kwargs = {
-                "model": self.llm_callable,
-                "messages": [
-                    {"role": "system", "content": self._system_prompt},
-                    {"role": "user", "content": value},
-                ],
-                "max_tokens": self._max_tokens,
-            }
-            if supports_reasoning(self.llm_callable):
-                kwargs["reasoning_effort"] = _REASONING_EFFORT
-            if self._supports_response_format:
-                kwargs["response_format"] = JSON_OBJECT_RESPONSE_FORMAT
+        # LLM and parse errors raise; SkipOnError turns them into a SKIPPED outcome
+        # so an outage (e.g. expired API key) never blocks every message.
+        kwargs = {
+            "model": self.llm_callable,
+            "messages": [
+                {"role": "system", "content": self._system_prompt},
+                {"role": "user", "content": value},
+            ],
+            "max_tokens": self._max_tokens,
+        }
+        if supports_reasoning(self.llm_callable):
+            kwargs["reasoning_effort"] = _REASONING_EFFORT
+        if self._supports_response_format:
+            kwargs["response_format"] = JSON_OBJECT_RESPONSE_FORMAT
 
-            response = completion(**kwargs)
-            content = (response.choices[0].message.content or "").strip()
-        except Exception as e:
-            return FailResult(error_message=f"LLM call failed: {e}")
+        response = completion(**kwargs)
+        content = (response.choices[0].message.content or "").strip()
 
         try:
             data = _extract_first_json_object(content)
@@ -161,9 +161,9 @@ class TopicRelevanceLLM(Validator):
             if type(score) is not int or score not in _VALID_SCORES:
                 raise ValueError(f"unexpected score value: {score!r}")
         except Exception as e:
-            return FailResult(
-                error_message=f"LLM returned an unparseable response: {e}. Raw: {content!r}"
-            )
+            raise ValueError(
+                f"LLM returned an unparseable response: {e}. Raw: {content!r}"
+            ) from e
 
         meta: dict = {"scope_score": score}
         for field in _OPTIONAL_FIELDS:

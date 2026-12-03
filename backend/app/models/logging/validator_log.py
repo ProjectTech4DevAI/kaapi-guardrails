@@ -13,6 +13,8 @@ from app.utils import now
 class ValidatorOutcome(str, Enum):
     PASS = "PASS"
     FAIL = "FAIL"
+    # Validator raised (e.g. expired API key); text passed through unchecked.
+    SKIPPED = "SKIPPED"
 
 
 class ValidatorLog(SQLModel, table=True):
@@ -103,7 +105,7 @@ class ValidatorLog(SQLModel, table=True):
     outcome: ValidatorOutcome = Field(
         nullable=False,
         sa_column_kwargs={
-            "comment": "Validator outcome (whether the validation failed or passed)"
+            "comment": "Validator outcome (passed, failed, or skipped after an error)"
         },
     )
 

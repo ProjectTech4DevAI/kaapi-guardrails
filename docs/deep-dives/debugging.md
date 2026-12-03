@@ -26,7 +26,7 @@ ORDER BY inserted_at;
 | `input` | The text this validator received (after previous validators ran) |
 | `output` | The text this validator produced (may be redacted/changed) |
 | `error` | Human-readable reason for failure. `null` if passed |
-| `outcome` | `PASS` or `FAIL` |
+| `outcome` | `PASS`, `FAIL`, or `SKIPPED` (validator raised, e.g. expired OpenAI key; text passed through unchecked) |
 
 **Example FAIL log:**
 

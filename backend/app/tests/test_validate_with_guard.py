@@ -707,3 +707,29 @@ def test_resolve_validator_configs_rejects_topic_relevance_config_used_for_answe
 
     assert exc_info.value.status_code == 400
     assert "answer_relevance_custom_llm" in exc_info.value.detail
+
+
+def test_erroring_validator_is_skipped_and_chain_continues():
+    # Expired OpenAI key: topic_relevance_llm raises, is SKIPPED, the text passes
+    # through unchanged, and the next validator still runs.
+    from guardrails import Guard
+
+    from app.api.routes.guardrails import _summarize_validator_results
+    from app.core.validators.lexical_slur import LexicalSlur
+    from app.core.validators.topic_relevance_llm import TopicRelevanceLLM
+
+    guard = Guard().use(
+        TopicRelevanceLLM(system_prompt="Only cooking."),
+        LexicalSlur(),
+    )
+    with patch(
+        "app.core.validators.topic_relevance_llm.completion",
+        side_effect=Exception("AuthenticationError: Incorrect API key provided"),
+    ):
+        result = guard.validate("How do I bake bread?")
+
+    assert result.validated_output == "How do I bake bread?"
+    outcomes = [r.outcome for r in _summarize_validator_results(guard, None)]
+    assert outcomes == ["SKIPPED", "PASS"]
+    skipped = _summarize_validator_results(guard, None)[0]
+    assert skipped.error == "Validator skipped: Exception"

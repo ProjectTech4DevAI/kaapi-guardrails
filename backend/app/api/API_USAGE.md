@@ -279,6 +279,8 @@ Toxicity with a fallback message (`content_safety` = slur list + multilingual to
 
 A message whose only problem is a listed slur is redacted instead (`Woh ladki randi hai` → `woh ladki [REDACTED_SLUR] hai` with `on_fail=fix`). See `docs/validators/content-safety.md`.
 
+If `content_safety`, `topic_relevance_llm`, `pii_remover` or `gender_assumption_bias` raises an error (e.g. an expired OpenAI key), it is skipped instead of failing the request: its `outcome` is `SKIPPED`, `error` names the exception (`"Validator skipped: AuthenticationError"`), the text passes through unchanged and the remaining validators still run.
+
 When a validator with `on_fail=fix` has no programmatic fix (e.g. `profanity_free`), `safe_text` will be `""` and `metadata` will explain why:
 
 ```json
