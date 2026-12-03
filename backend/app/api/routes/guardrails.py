@@ -456,7 +456,7 @@ def _outcome_and_error(result) -> tuple[str, str | None]:
     """PASS/FAIL from guardrails, or SKIPPED when a validator's LLM call failed."""
     if isinstance(result, FailResult):
         return ValidatorOutcome.FAIL.value, result.error_message
-    skipped = (getattr(result, "metadata", None) or {}).get(SKIPPED_METADATA_KEY)
+    skipped = (result.metadata or {}).get(SKIPPED_METADATA_KEY)
     if skipped:
         return ValidatorOutcome.SKIPPED.value, skipped
     return result.outcome.upper(), None

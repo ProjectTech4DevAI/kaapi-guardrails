@@ -60,8 +60,11 @@ _REASONING_EFFORT = "medium"
 # doubled when localized_fallback is requested.
 _MAX_TOKENS = 1024
 # LLM-call errors the end user can't cause (LLM unreachable, key/account broken):
-# these skip the check. Anything else, e.g. context window, content policy, rate
-# limit, still fails it, so a caller can't trigger a skip with crafted input.
+# these skip the check, as does a plain BadRequestError (OpenAI's reply for a
+# revoked/wrong-project key). Its subclasses (ContextWindowExceededError,
+# ContentPolicyViolationError, ...) are input-caused, hence `type(e) is` below.
+# Anything else, rate limits included, still fails, so a caller can't trigger a
+# skip with crafted input.
 _SKIP_ERRORS = (
     litellm.AuthenticationError,
     litellm.PermissionDeniedError,
@@ -70,13 +73,6 @@ _SKIP_ERRORS = (
     litellm.ServiceUnavailableError,
     litellm.InternalServerError,
 )
-
-
-def _should_skip(e: Exception) -> bool:
-    # OpenAI returns a plain BadRequestError for a revoked/wrong-project key. Its
-    # subclasses (ContextWindowExceededError, ContentPolicyViolationError, ...)
-    # are input-caused, so match the exact type rather than isinstance.
-    return isinstance(e, _SKIP_ERRORS) or type(e) is litellm.BadRequestError
 
 
 @lru_cache(maxsize=8)
@@ -176,16 +172,15 @@ class TopicRelevanceLLM(Validator):
 
             response = completion(**kwargs)
         except Exception as e:
-            if not _should_skip(e):
-                return FailResult(error_message=f"LLM call failed: {type(e).__name__}")
+            name = type(e).__name__
+            if not (isinstance(e, _SKIP_ERRORS) or type(e) is litellm.BadRequestError):
+                return FailResult(error_message=f"LLM call failed: {name}")
             # LLM unreachable (e.g. expired API key): skip this check rather than
             # block every message. The route reports it as outcome SKIPPED.
-            logger.error(
-                "topic_relevance_llm skipped: LLM call failed with %s", type(e).__name__
-            )
+            logger.error("topic_relevance_llm skipped: LLM call failed with %s", name)
             return PassResult(
                 metadata={
-                    SKIPPED_METADATA_KEY: f"Validator skipped: LLM call failed ({type(e).__name__})",
+                    SKIPPED_METADATA_KEY: f"Validator skipped: LLM call failed ({name})",
                     "skip_detail": str(e)[:500],
                 }
             )
