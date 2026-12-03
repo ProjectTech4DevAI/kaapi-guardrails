@@ -146,9 +146,7 @@ def _llm_error(cls):
     ids=lambda e: type(e).__name__,
 )
 def test_skips_when_llm_unreachable(validator, exc):
-    with patch(
-        "app.core.validators.topic_relevance_llm.completion", side_effect=exc
-    ):
+    with patch("app.core.validators.topic_relevance_llm.completion", side_effect=exc):
         result = validator._validate("How do I bake bread?")
 
     assert isinstance(result, PassResult)
@@ -171,9 +169,7 @@ def test_skips_when_llm_unreachable(validator, exc):
     ids=lambda e: type(e).__name__,
 )
 def test_fails_when_llm_error_is_not_infrastructure(validator, exc):
-    with patch(
-        "app.core.validators.topic_relevance_llm.completion", side_effect=exc
-    ):
+    with patch("app.core.validators.topic_relevance_llm.completion", side_effect=exc):
         result = validator._validate("How do I bake bread?")
 
     assert isinstance(result, FailResult)
