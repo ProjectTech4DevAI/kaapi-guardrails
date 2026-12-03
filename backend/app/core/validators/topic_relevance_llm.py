@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Optional
 
+import litellm
 from guardrails import OnFailAction
 from guardrails.validators import (
     FailResult,
@@ -58,6 +59,24 @@ _REASONING_EFFORT = "medium"
 # gpt-5.6-sol usage at medium effort (max ~260) so it only stops runaway calls;
 # doubled when localized_fallback is requested.
 _MAX_TOKENS = 1024
+# LLM-call errors the end user can't cause (LLM unreachable, key/account broken):
+# these skip the check. Anything else, e.g. context window, content policy, rate
+# limit, still fails it, so a caller can't trigger a skip with crafted input.
+_SKIP_ERRORS = (
+    litellm.AuthenticationError,
+    litellm.PermissionDeniedError,
+    litellm.APIConnectionError,
+    litellm.Timeout,  # subclasses openai's APIConnectionError, not litellm's
+    litellm.ServiceUnavailableError,
+    litellm.InternalServerError,
+)
+
+
+def _should_skip(e: Exception) -> bool:
+    # OpenAI returns a plain BadRequestError for a revoked/wrong-project key. Its
+    # subclasses (ContextWindowExceededError, ContentPolicyViolationError, ...)
+    # are input-caused, so match the exact type rather than isinstance.
+    return isinstance(e, _SKIP_ERRORS) or type(e) is litellm.BadRequestError
 
 
 @lru_cache(maxsize=8)
@@ -156,8 +175,9 @@ class TopicRelevanceLLM(Validator):
                 kwargs["response_format"] = JSON_OBJECT_RESPONSE_FORMAT
 
             response = completion(**kwargs)
-            content = (response.choices[0].message.content or "").strip()
         except Exception as e:
+            if not _should_skip(e):
+                return FailResult(error_message=f"LLM call failed: {type(e).__name__}")
             # LLM unreachable (e.g. expired API key): skip this check rather than
             # block every message. The route reports it as outcome SKIPPED.
             logger.error(
@@ -170,7 +190,9 @@ class TopicRelevanceLLM(Validator):
                 }
             )
 
+        content = ""
         try:
+            content = (response.choices[0].message.content or "").strip()
             data = _extract_first_json_object(content)
             score = data.get("scope_violation")
             # `type(score) is not int` (not isinstance) deliberately rejects bool,

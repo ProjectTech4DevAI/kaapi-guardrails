@@ -1,7 +1,7 @@
 """Add SKIPPED to validatoroutcome
 
-A validator that raises (e.g. expired OpenAI key) is now logged as SKIPPED
-instead of failing the request.
+When topic_relevance_llm can't reach its LLM (e.g. expired OpenAI key) it is
+logged as SKIPPED instead of failing the request.
 
 Revision ID: 012
 Revises: 011

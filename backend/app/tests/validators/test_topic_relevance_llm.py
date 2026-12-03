@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock, patch
 
+import litellm
 import pytest
 from guardrails.validators import FailResult, PassResult
 
@@ -127,17 +128,70 @@ def test_fails_when_system_prompt_is_whitespace_only():
     assert "blank" in result.error_message
 
 
-def test_skips_when_llm_raises(validator):
+def _llm_error(cls):
+    return cls(message="boom", llm_provider="openai", model="gpt-4o-mini")
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        _llm_error(litellm.AuthenticationError),
+        _llm_error(litellm.APIConnectionError),
+        _llm_error(litellm.Timeout),
+        _llm_error(litellm.ServiceUnavailableError),
+        _llm_error(litellm.InternalServerError),
+        # OpenAI's revoked/wrong-project key comes back as a plain BadRequestError.
+        _llm_error(litellm.BadRequestError),
+    ],
+    ids=lambda e: type(e).__name__,
+)
+def test_skips_when_llm_unreachable(validator, exc):
     # LLM unreachable (e.g. expired key): skipped, text passes, not flagged.
     with patch(
-        "app.core.validators.topic_relevance_llm.completion",
-        side_effect=Exception("network timeout"),
+        "app.core.validators.topic_relevance_llm.completion", side_effect=exc
     ):
         result = validator._validate("How do I bake bread?")
 
     assert isinstance(result, PassResult)
-    assert result.metadata[SKIPPED_METADATA_KEY].startswith("Validator skipped:")
-    assert "network timeout" in result.metadata["skip_detail"]
+    assert result.metadata[SKIPPED_METADATA_KEY] == (
+        f"Validator skipped: LLM call failed ({type(exc).__name__})"
+    )
+    assert "boom" in result.metadata["skip_detail"]
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        # Input-caused BadRequestError subclasses: a caller must not be able to
+        # trigger a skip with an oversized or filter-tripping message.
+        _llm_error(litellm.ContextWindowExceededError),
+        _llm_error(litellm.ContentPolicyViolationError),
+        _llm_error(litellm.RateLimitError),
+        UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed"),
+        Exception("unexpected"),
+    ],
+    ids=lambda e: type(e).__name__,
+)
+def test_fails_when_llm_error_is_not_infrastructure(validator, exc):
+    with patch(
+        "app.core.validators.topic_relevance_llm.completion", side_effect=exc
+    ):
+        result = validator._validate("How do I bake bread?")
+
+    assert isinstance(result, FailResult)
+    assert result.error_message == f"LLM call failed: {type(exc).__name__}"
+
+
+def test_fails_when_response_has_no_choices(validator):
+    empty = MagicMock()
+    empty.choices = []
+    with patch(
+        "app.core.validators.topic_relevance_llm.completion", return_value=empty
+    ):
+        result = validator._validate("How do I bake bread?")
+
+    assert isinstance(result, FailResult)
+    assert "unparseable" in result.error_message
 
 
 def test_fails_gracefully_when_content_is_none(validator):

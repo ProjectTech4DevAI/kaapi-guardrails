@@ -712,6 +712,7 @@ def test_resolve_validator_configs_rejects_topic_relevance_config_used_for_answe
 def test_erroring_validator_is_skipped_and_chain_continues():
     # Expired OpenAI key: topic_relevance_llm's LLM call raises, it is SKIPPED, the text passes
     # through unchanged, and the next validator still runs.
+    import litellm
     from guardrails import Guard
 
     from app.api.routes.guardrails import _summarize_validator_results
@@ -724,7 +725,11 @@ def test_erroring_validator_is_skipped_and_chain_continues():
     )
     with patch(
         "app.core.validators.topic_relevance_llm.completion",
-        side_effect=Exception("AuthenticationError: Incorrect API key provided"),
+        side_effect=litellm.AuthenticationError(
+            message="Incorrect API key provided",
+            llm_provider="openai",
+            model="gpt-4o-mini",
+        ),
     ):
         result = guard.validate("How do I bake bread?")
 
@@ -732,4 +737,4 @@ def test_erroring_validator_is_skipped_and_chain_continues():
     outcomes = [r.outcome for r in _summarize_validator_results(guard, None)]
     assert outcomes == ["SKIPPED", "PASS"]
     skipped = _summarize_validator_results(guard, None)[0]
-    assert skipped.error == "Validator skipped: LLM call failed (Exception)"
+    assert skipped.error == "Validator skipped: LLM call failed (AuthenticationError)"
