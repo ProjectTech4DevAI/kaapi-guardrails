@@ -63,13 +63,18 @@ ValidatorConfigItem = Annotated[
     Field(discriminator="type"),
 ]
 
+# Every validator runs over the whole text on CPU, so one request's cost is
+# text length x validator count. Raise these if real traffic needs more.
+MAX_TEXT_CHARS = 50_000
+MAX_VALIDATORS = 20
+
 
 class GuardrailRequest(SQLModel):
     model_config = ConfigDict(extra="forbid")
     request_id: str
-    input: str
-    output: Optional[str] = None
-    validators: List[ValidatorConfigItem]
+    input: str = Field(max_length=MAX_TEXT_CHARS)
+    output: Optional[str] = Field(default=None, max_length=MAX_TEXT_CHARS)
+    validators: List[ValidatorConfigItem] = Field(max_length=MAX_VALIDATORS)
 
     @model_validator(mode="before")
     @classmethod

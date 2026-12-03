@@ -247,3 +247,27 @@ def test_empty_content_returns_unexpected_response_fail(validator):
         result = validator._validate(ANSWER_RELEVANT)
 
     assert isinstance(result, FailResult)
+
+
+@pytest.mark.parametrize(
+    "bad_template",
+    [
+        "{query:>4000000000} {answer}",  # padding spec: multi-GB allocation
+        "{query!r} {answer}",
+        "{query.__class__} {answer}",
+        "{query} {answer:{query}}",
+        "{query} {answer} {",  # malformed
+    ],
+)
+def test_prompt_template_with_format_spec_is_rejected(bad_template):
+    v = AnswerRelevanceCustomLLM(
+        prompt_template=bad_template, input=QUERY, output=ANSWER_RELEVANT
+    )
+
+    with patch(
+        "app.core.validators.answer_relevance_custom_llm.completion"
+    ) as mock_completion:
+        result = v._validate(ANSWER_RELEVANT)
+
+    assert isinstance(result, FailResult)
+    mock_completion.assert_not_called()

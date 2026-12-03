@@ -446,3 +446,10 @@ class TestNSFWTextSafetyValidatorConfig:
     def test_threshold_must_be_numeric(self):
         with pytest.raises(ValidationError):
             NSFWTextSafetyValidatorConfig(type="nsfw_text", threshold="high")  # type: ignore[arg-type]
+
+    def test_pipeline_is_shared_across_builds(self):
+        # Importing the config module wraps the library's pipeline factory, so
+        # NSFWText() no longer loads a model on every request.
+        import guardrails_ai.nsfw_text.main as nsfw_main
+
+        assert nsfw_main.pipeline.cache_info().maxsize == 4

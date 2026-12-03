@@ -285,3 +285,44 @@ def test_answer_relevance_build_passes_llm_callable():
 
     _, kwargs = mock_validator.call_args
     assert kwargs["llm_callable"] == "openai/gpt-5.6-sol"
+
+
+# ---------------------------------------------------------------------------
+# llm_callable: OpenAI model ids only
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("model", ["gpt-5.6-sol", "openai/gpt-5.6-sol"])
+def test_llm_callable_accepts_openai_model_ids(model):
+    config = TopicRelevanceLLMSafetyValidatorConfig(
+        type="topic_relevance_llm", llm_callable=model
+    )
+    assert config.llm_callable == model
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        "huggingface/https://attacker.example",
+        "http://169.254.169.254/latest",
+        "huggingface/together/some-model",
+        "",
+    ],
+)
+def test_llm_callable_rejects_urls_and_other_providers(model):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        TopicRelevanceLLMSafetyValidatorConfig(
+            type="topic_relevance_llm", llm_callable=model
+        )
+    with pytest.raises(ValidationError):
+        TopicRelevanceSafetyValidatorConfig(type="topic_relevance", llm_callable=model)
+    with pytest.raises(ValidationError):
+        LLMCriticSafetyValidatorConfig(
+            type="llm_critic", metrics={}, max_score=1, llm_callable=model
+        )
+    with pytest.raises(ValidationError):
+        AnswerRelevanceCustomLLMSafetyValidatorConfig(
+            type="answer_relevance_custom_llm", llm_callable=model
+        )
