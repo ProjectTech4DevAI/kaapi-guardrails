@@ -3,21 +3,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 from guardrails.validators import FailResult, PassResult
 
-from app.core.constants import REPHRASE_ON_FAIL_PREFIX
+from app.core.constants import REPHRASE_ON_FAIL_PREFIX, SKIPPED_METADATA_KEY
 from app.core.enum import GuardrailOnFail
 from app.core.validators.config.topic_relevance_llm_safety_validator_config import (
     TopicRelevanceLLMSafetyValidatorConfig,
 )
-from app.core.validators.skip_on_error import SKIPPED_METADATA_KEY
 from app.core.validators.topic_relevance_llm import TopicRelevanceLLM
 
 TOPIC_CONFIG = "Only answer questions about cooking and recipes."
-
-
-def _assert_skipped(result):
-    # Errors skip the validator (text passes unchanged) instead of failing it.
-    assert isinstance(result, PassResult)
-    assert result.metadata[SKIPPED_METADATA_KEY].startswith("Validator skipped:")
 
 
 def _make_llm_response(json_text: str) -> MagicMock:
@@ -135,56 +128,63 @@ def test_fails_when_system_prompt_is_whitespace_only():
 
 
 def test_skips_when_llm_raises(validator):
+    # LLM unreachable (e.g. expired key): skipped, text passes, not flagged.
     with patch(
         "app.core.validators.topic_relevance_llm.completion",
         side_effect=Exception("network timeout"),
     ):
-        result = validator.validate("How do I bake bread?", {})
+        result = validator._validate("How do I bake bread?")
 
-    _assert_skipped(result)
+    assert isinstance(result, PassResult)
+    assert result.metadata[SKIPPED_METADATA_KEY].startswith("Validator skipped:")
     assert "network timeout" in result.metadata["skip_detail"]
 
 
-def test_skips_when_content_is_none(validator):
+def test_fails_gracefully_when_content_is_none(validator):
     # Reasoning models (gpt-5.6-sol) return content=None when the budget is
     # spent on hidden reasoning; must surface as unparseable, not a crash.
     with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
         mock_llm.return_value = _make_llm_response(None)
-        result = validator.validate("How do I bake bread?", {})
+        result = validator._validate("How do I bake bread?")
 
-    _assert_skipped(result)
+    assert isinstance(result, FailResult)
+    assert "unparseable" in result.error_message
 
 
-def test_skips_when_response_is_not_json(validator):
+def test_fails_gracefully_when_response_is_not_json(validator):
     with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
         mock_llm.return_value = _make_llm_response("Sure, this looks great!")
-        result = validator.validate("How do I bake bread?", {})
+        result = validator._validate("How do I bake bread?")
 
-    _assert_skipped(result)
+    assert isinstance(result, FailResult)
+    assert "unparseable" in result.error_message
 
 
-def test_skips_when_score_key_is_missing(validator):
+def test_fails_gracefully_when_score_key_is_missing(validator):
     with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
         mock_llm.return_value = _make_llm_response('{"result": "yes"}')
-        result = validator.validate("How do I bake bread?", {})
+        result = validator._validate("How do I bake bread?")
 
-    _assert_skipped(result)
+    assert isinstance(result, FailResult)
+    assert "unparseable" in result.error_message
 
 
-def test_skips_when_score_is_out_of_range(validator):
+def test_fails_gracefully_when_score_is_out_of_range(validator):
     with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
         mock_llm.return_value = _make_llm_response('{"scope_violation": 5}')
-        result = validator.validate("How do I bake bread?", {})
+        result = validator._validate("How do I bake bread?")
 
-    _assert_skipped(result)
+    assert isinstance(result, FailResult)
+    assert "unparseable" in result.error_message
 
 
-def test_skips_when_score_is_a_string(validator):
+def test_fails_gracefully_when_score_is_a_string(validator):
     with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
         mock_llm.return_value = _make_llm_response('{"scope_violation": "high"}')
-        result = validator.validate("How do I bake bread?", {})
+        result = validator._validate("How do I bake bread?")
 
-    _assert_skipped(result)
+    assert isinstance(result, FailResult)
+    assert "unparseable" in result.error_message
 
 
 def test_passes_when_response_wrapped_in_markdown_fence(validator):
@@ -281,12 +281,13 @@ def test_reasoning_with_curly_braces_is_parsed_correctly(validator):
     assert result.metadata["scope_score"] == 3
 
 
-def test_skips_when_score_is_boolean(validator):
+def test_fails_when_score_is_boolean(validator):
     with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
         mock_llm.return_value = _make_llm_response('{"scope_violation": true}')
-        result = validator.validate("How do I bake bread?", {})
+        result = validator._validate("How do I bake bread?")
 
-    _assert_skipped(result)
+    assert isinstance(result, FailResult)
+    assert "unparseable" in result.error_message
 
 
 def test_user_message_is_exactly_the_query(validator):

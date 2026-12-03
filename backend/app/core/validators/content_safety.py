@@ -21,7 +21,6 @@ from app.core.validators.llm_utils import (
     supports_reasoning,
     traced_completion as completion,
 )
-from app.core.validators.skip_on_error import SkipOnError
 
 TOXICITY_ERROR_MESSAGE = "Toxic content detected"
 # Multilingual BERT fine-tuned on textdetox/multilingual_toxicity_dataset (HASOC,
@@ -72,7 +71,7 @@ def _load_pipeline(model_name: str):
 
 
 @register_validator(name="content-safety", data_type="string")
-class ContentSafety(SkipOnError, Validator):
+class ContentSafety(Validator):
     """
     Runs lexical slur redaction followed by a sentence-level toxicity classifier.
 

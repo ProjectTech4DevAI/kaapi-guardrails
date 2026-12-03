@@ -26,7 +26,7 @@ ORDER BY inserted_at;
 | `input` | The text this validator received (after previous validators ran) |
 | `output` | The text this validator produced (may be redacted/changed) |
 | `error` | Human-readable reason for failure. `null` if passed |
-| `outcome` | `PASS`, `FAIL`, or `SKIPPED` (validator raised, e.g. expired OpenAI key; text passed through unchecked) |
+| `outcome` | `PASS`, `FAIL`, or `SKIPPED` (the validator's LLM call failed, e.g. expired OpenAI key; text passed through unchecked, full error in `meta->'result_metadata'->>'skip_detail'`) |
 
 **Example FAIL log:**
 

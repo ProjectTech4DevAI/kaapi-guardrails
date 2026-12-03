@@ -13,7 +13,6 @@ from app.core.constants import (
 from app.core.enum import SlurSeverity
 from app.core.on_fail_actions import rephrase_query_on_fail
 from app.core.validators import content_safety
-from app.core.validators.skip_on_error import SKIPPED_METADATA_KEY
 from app.core.validators.config.content_safety_safety_validator_config import (
     ContentSafetySafetyValidatorConfig,
 )
@@ -271,17 +270,12 @@ def test_custom_toxic_label(toxicity_score):
 
 
 @pytest.mark.usefixtures("patch_slur_load")
-def test_missing_toxic_label_is_skipped(toxicity_score):
-    """A model that never emits `toxic_label` must not silently pass everything:
-    the validator is SKIPPED with the reason, not reported as PASS."""
+def test_missing_toxic_label_raises(toxicity_score):
+    """A model that never emits `toxic_label` must not silently pass everything."""
     validator = ContentSafety(toxic_label="toxic")
 
     with pytest.raises(ValueError, match="toxic_label"):
-        validator._validate("some text", {})
-
-    result = validator.validate("some text", {})
-    assert result.metadata[SKIPPED_METADATA_KEY] == "Validator skipped: ValueError"
-    assert "toxic_label" in result.metadata["skip_detail"]
+        validator.validate("some text", {})
 
 
 @pytest.mark.usefixtures("patch_slur_load")

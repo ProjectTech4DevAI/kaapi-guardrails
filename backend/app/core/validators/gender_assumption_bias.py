@@ -13,11 +13,10 @@ from guardrails.validators import (
 
 from app.core.config import Settings
 from app.core.enum import BiasCategories
-from app.core.validators.skip_on_error import SkipOnError
 
 
 @register_validator(name="gender-assumption-bias", data_type="string")
-class GenderAssumptionBias(SkipOnError, Validator):
+class GenderAssumptionBias(Validator):
     """
     Validate text for the presence of gender assumption in LLM generated outputs.
     """

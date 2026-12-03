@@ -15,6 +15,9 @@ LLM_CRITIC_REPHRASE_MESSAGE = (
 # Topic relevance validators (shared by the LLMCritic- and litellm-backed variants)
 EMPTY_MESSAGE_ERROR = "Empty message."
 TOPIC_OUT_OF_SCOPE_ERROR = "Input is outside the allowed topic scope."
+# PassResult metadata key marking a validator as skipped (its LLM call failed);
+# the route maps it to the SKIPPED outcome.
+SKIPPED_METADATA_KEY = "skipped"
 
 # Answer relevance (custom LLM judge) validator. The *_TEMPLATE entries are
 # format strings; call .format(...) with the named field before use.

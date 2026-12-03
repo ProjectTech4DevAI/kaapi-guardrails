@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Optional
@@ -15,14 +16,19 @@ from guardrails.validators import (
 )
 
 from app.core.config import settings
-from app.core.constants import EMPTY_MESSAGE_ERROR, TOPIC_OUT_OF_SCOPE_ERROR
+from app.core.constants import (
+    EMPTY_MESSAGE_ERROR,
+    SKIPPED_METADATA_KEY,
+    TOPIC_OUT_OF_SCOPE_ERROR,
+)
 from app.core.validators.llm_utils import (
     JSON_OBJECT_RESPONSE_FORMAT,
     supports_reasoning,
     supports_response_format,
     traced_completion as completion,
 )
-from app.core.validators.skip_on_error import SkipOnError
+
+logger = logging.getLogger(__name__)
 
 _PROMPTS_DIR = Path(__file__).parent / "prompts" / "topic_relevance_llm"
 _CONFIG_PLACEHOLDER = "{{TOPIC_CONFIGURATION}}"
@@ -81,7 +87,7 @@ def _load_fallback_template() -> str:
 
 
 @register_validator(name="topic-relevance-llm", data_type="string")
-class TopicRelevanceLLM(SkipOnError, Validator):
+class TopicRelevanceLLM(Validator):
     """Validates topic scope via a direct LLM call, scored 1-3 against `threshold`.
 
     `prompt_schema_version` selects the scoring strategy: v1 = allowed topics
@@ -135,23 +141,34 @@ class TopicRelevanceLLM(SkipOnError, Validator):
         if not value or not value.strip():
             return FailResult(error_message=EMPTY_MESSAGE_ERROR)
 
-        # LLM and parse errors raise; SkipOnError turns them into a SKIPPED outcome
-        # so an outage (e.g. expired API key) never blocks every message.
-        kwargs = {
-            "model": self.llm_callable,
-            "messages": [
-                {"role": "system", "content": self._system_prompt},
-                {"role": "user", "content": value},
-            ],
-            "max_tokens": self._max_tokens,
-        }
-        if supports_reasoning(self.llm_callable):
-            kwargs["reasoning_effort"] = _REASONING_EFFORT
-        if self._supports_response_format:
-            kwargs["response_format"] = JSON_OBJECT_RESPONSE_FORMAT
+        try:
+            kwargs = {
+                "model": self.llm_callable,
+                "messages": [
+                    {"role": "system", "content": self._system_prompt},
+                    {"role": "user", "content": value},
+                ],
+                "max_tokens": self._max_tokens,
+            }
+            if supports_reasoning(self.llm_callable):
+                kwargs["reasoning_effort"] = _REASONING_EFFORT
+            if self._supports_response_format:
+                kwargs["response_format"] = JSON_OBJECT_RESPONSE_FORMAT
 
-        response = completion(**kwargs)
-        content = (response.choices[0].message.content or "").strip()
+            response = completion(**kwargs)
+            content = (response.choices[0].message.content or "").strip()
+        except Exception as e:
+            # LLM unreachable (e.g. expired API key): skip this check rather than
+            # block every message. The route reports it as outcome SKIPPED.
+            logger.error(
+                "topic_relevance_llm skipped: LLM call failed with %s", type(e).__name__
+            )
+            return PassResult(
+                metadata={
+                    SKIPPED_METADATA_KEY: f"Validator skipped: LLM call failed ({type(e).__name__})",
+                    "skip_detail": str(e)[:500],
+                }
+            )
 
         try:
             data = _extract_first_json_object(content)
@@ -161,9 +178,9 @@ class TopicRelevanceLLM(SkipOnError, Validator):
             if type(score) is not int or score not in _VALID_SCORES:
                 raise ValueError(f"unexpected score value: {score!r}")
         except Exception as e:
-            raise ValueError(
-                f"LLM returned an unparseable response: {e}. Raw: {content!r}"
-            ) from e
+            return FailResult(
+                error_message=f"LLM returned an unparseable response: {e}. Raw: {content!r}"
+            )
 
         meta: dict = {"scope_score": score}
         for field in _OPTIONAL_FIELDS:

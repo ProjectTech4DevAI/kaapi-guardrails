@@ -15,6 +15,7 @@ from app.core.constants import (
     LLM_CRITIC_ERROR_MESSAGE,
     LLM_CRITIC_REPHRASE_MESSAGE,
     REPHRASE_ON_FAIL_PREFIX,
+    SKIPPED_METADATA_KEY,
 )
 from app.core.validators.content_safety import TOXICITY_ERROR_MESSAGE
 from app.core.enum import GuardrailOnFail, LLMValidatorName, Stage, ValidatorType
@@ -32,7 +33,6 @@ from app.core.validators.config.topic_relevance_llm_safety_validator_config impo
 from app.core.validators.config.topic_relevance_safety_validator_config import (
     TopicRelevanceSafetyValidatorConfig,
 )
-from app.core.validators.skip_on_error import SKIPPED_METADATA_KEY
 from app.crud.ban_list import ban_list_crud
 from app.crud.llm_prompt_config import llm_prompt_config_crud
 from app.crud.request_log import RequestLogCrud
@@ -453,7 +453,7 @@ def _validator_config_at(
 
 
 def _outcome_and_error(result) -> tuple[str, str | None]:
-    """PASS/FAIL from guardrails, or SKIPPED when SkipOnError caught an exception."""
+    """PASS/FAIL from guardrails, or SKIPPED when a validator's LLM call failed."""
     if isinstance(result, FailResult):
         return ValidatorOutcome.FAIL.value, result.error_message
     skipped = (getattr(result, "metadata", None) or {}).get(SKIPPED_METADATA_KEY)
@@ -574,7 +574,7 @@ def add_validator_logs(
             total_steps,
             log.validator_name,
             stage,
-            outcome,
+            outcome.lower(),
             start_time.isoformat() if start_time else None,
             end_time.isoformat() if end_time else None,
             duration_ms,
