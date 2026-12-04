@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Optional
 
+import litellm
 from guardrails import OnFailAction
 from guardrails.validators import (
     FailResult,
@@ -15,13 +17,19 @@ from guardrails.validators import (
 )
 
 from app.core.config import settings
-from app.core.constants import EMPTY_MESSAGE_ERROR, TOPIC_OUT_OF_SCOPE_ERROR
+from app.core.constants import (
+    EMPTY_MESSAGE_ERROR,
+    SKIPPED_METADATA_KEY,
+    TOPIC_OUT_OF_SCOPE_ERROR,
+)
 from app.core.validators.llm_utils import (
     JSON_OBJECT_RESPONSE_FORMAT,
     supports_reasoning,
     supports_response_format,
     traced_completion as completion,
 )
+
+logger = logging.getLogger(__name__)
 
 _PROMPTS_DIR = Path(__file__).parent / "prompts" / "topic_relevance_llm"
 _CONFIG_PLACEHOLDER = "{{TOPIC_CONFIGURATION}}"
@@ -47,6 +55,15 @@ _OPTIONAL_FIELDS = (
 )
 _REASONING_EFFORT = "medium"
 _MAX_TOKENS = 1024
+# Errors the caller can't trigger: these skip, everything else fails.
+_SKIP_ERRORS = (
+    litellm.AuthenticationError,
+    litellm.PermissionDeniedError,
+    litellm.APIConnectionError,
+    litellm.Timeout,  # subclasses openai's APIConnectionError, not litellm's
+    litellm.ServiceUnavailableError,
+    litellm.InternalServerError,
+)
 
 
 @lru_cache(maxsize=8)
@@ -145,11 +162,22 @@ class TopicRelevanceLLM(Validator):
                 kwargs["response_format"] = JSON_OBJECT_RESPONSE_FORMAT
 
             response = completion(**kwargs)
-            content = (response.choices[0].message.content or "").strip()
         except Exception as e:
-            return FailResult(error_message=f"LLM call failed: {e}")
+            name = type(e).__name__
+            # Plain BadRequestError = revoked key; its subclasses are input-caused.
+            if not (isinstance(e, _SKIP_ERRORS) or type(e) is litellm.BadRequestError):
+                return FailResult(error_message=f"LLM call failed: {name}")
+            logger.error("topic_relevance_llm skipped: LLM call failed with %s", name)
+            return PassResult(
+                metadata={
+                    SKIPPED_METADATA_KEY: f"Validator skipped: LLM call failed ({name})",
+                    "skip_detail": str(e)[:500],
+                }
+            )
 
+        content = ""
         try:
+            content = (response.choices[0].message.content or "").strip()
             data = _extract_first_json_object(content)
             score = data.get("scope_violation")
             # `type(score) is not int` (not isinstance) deliberately rejects bool,
