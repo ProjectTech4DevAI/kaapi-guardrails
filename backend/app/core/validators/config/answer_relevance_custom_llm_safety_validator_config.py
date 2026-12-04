@@ -11,7 +11,7 @@ class AnswerRelevanceCustomLLMSafetyValidatorConfig(BaseValidatorConfig):
     type: Literal["answer_relevance_custom_llm"]
     # This validator judges the LLM's answer, so it checks the output stage.
     stage: Stage | None = Stage.Output
-    llm_callable: str = settings.DEFAULT_LLM_CALLABLE
+    llm_callable: str = settings.ANSWER_RELEVANCE_LLM_MODEL
     # Inline prompt template with {query} and {answer} placeholders.
     # If None, the validator uses its built-in default.
     prompt_template: str | None = None
