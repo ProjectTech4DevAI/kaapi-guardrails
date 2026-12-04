@@ -56,13 +56,11 @@ Don't use them when:
 
 **2. Only validate what you need.** Don't run `llamaguard_7b` on every request if most of your traffic is safe. Consider running it only when faster validators pass a borderline score.
 
-**3. Use the default `gpt-6-luna`** for LLM validators rather than a larger custom model.
+**3. Use `"validation_method": "full"` for `nsfw_text`** if per-sentence granularity isn't needed. It's faster than `"sentence"` mode.
 
-**4. Use `"validation_method": "full"` for `nsfw_text`** if per-sentence granularity isn't needed. It's faster than `"sentence"` mode.
+**4. GPU acceleration for ML models.** Set `"device": "cuda"` for `nsfw_text` if you have GPU-enabled infrastructure.
 
-**5. GPU acceleration for ML models.** Set `"device": "cuda"` for `nsfw_text` if you have GPU-enabled infrastructure.
-
-**6. Narrow your `entity_types` for `pii_remover`.** Detecting 15 PII types is slower than detecting 3. Only check for types you actually need.
+**5. Narrow your `entity_types` for `pii_remover`.** Detecting 15 PII types is slower than detecting 3. Only check for types you actually need.
 
 ---
 

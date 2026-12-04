@@ -30,10 +30,8 @@ DEFAULT_PROMPT_TEMPLATE = (
     "Answer only YES or NO."
 )
 
-# Room for a one-word YES/NO plus the hidden reasoning tokens that reasoning
-# models count against the same completion budget. gpt-6-luna peaked at ~430
-# (Nov 2026 eval), too close to the old 512 cap; an exhausted budget returns an
-# empty reply, which fails the check.
+# Room for a one-word YES/NO plus hidden reasoning tokens, which count against
+# the same budget. Running out returns an empty reply, which fails the check.
 _MAX_TOKENS = 1024
 _REASONING_EFFORT = "medium"
 
@@ -45,7 +43,7 @@ class AnswerRelevanceCustomLLM(Validator):
     def __init__(
         self,
         prompt_template: str = DEFAULT_PROMPT_TEMPLATE,
-        llm_callable: str = settings.ANSWER_RELEVANCE_LLM_MODEL,
+        llm_callable: str = settings.DEFAULT_LLM_CALLABLE,
         input: str = "",
         output: str = "",
         on_fail: Callable | None = OnFailAction.NOOP,

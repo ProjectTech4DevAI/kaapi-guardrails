@@ -78,10 +78,6 @@ Use `POST /api/v1/guardrails/ban_lists/` to create and manage ban lists. This le
 
 They're the slowest and most expensive. Only run them if cheaper validators haven't already blocked the content.
 
-### Use `gpt-6-luna` as your default LLM callable
-
-It is the standard model for moderation tasks across all LLM validators.
-
 ### Test your topic relevance configs with diverse examples
 
 Write a topic relevance config that's too narrow and you'll frustrate users. Too broad and you defeat the purpose. Test against 20–30 representative examples before deploying.

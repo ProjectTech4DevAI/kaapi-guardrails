@@ -26,8 +26,7 @@ Recommended validator pipelines for specific deployment scenarios.
     {
       "type": "topic_relevance",
       "on_fail": "rephrase",
-      "topic_relevance_config_id": "support-scope-uuid",
-      "llm_callable": "gpt-6-luna"
+      "topic_relevance_config_id": "support-scope-uuid"
     }
   ]
 }
@@ -126,8 +125,7 @@ Recommended validator pipelines for specific deployment scenarios.
     {
       "type": "topic_relevance",
       "on_fail": "rephrase",
-      "topic_relevance_config_id": "edu-scope-uuid",
-      "llm_callable": "gpt-6-luna"
+      "topic_relevance_config_id": "edu-scope-uuid"
     }
   ]
 }
@@ -156,8 +154,7 @@ Recommended validator pipelines for specific deployment scenarios.
     {
       "type": "topic_relevance",
       "on_fail": "rephrase",
-      "topic_relevance_config_id": "health-scope-uuid",
-      "llm_callable": "gpt-6-luna"
+      "topic_relevance_config_id": "health-scope-uuid"
     }
   ]
 }

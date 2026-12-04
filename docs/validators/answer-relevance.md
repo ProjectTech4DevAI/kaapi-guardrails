@@ -10,7 +10,7 @@ Validates whether an LLM-generated answer is actually relevant to the user's que
 |----------|-------|
 | Type | `answer_relevance_custom_llm` |
 | Implementation | Local (LiteLLM-based) |
-| Speed | Slow (about 2–8s with `gpt-6-luna`, LLM API call) |
+| Speed | Slow (about 2–8s with the default model, LLM API call) |
 | `fix_value` | No |
 | Requires API key | OpenAI API key |
 
@@ -22,14 +22,13 @@ Validates whether an LLM-generated answer is actually relevant to the user's que
 {
   "type": "answer_relevance_custom_llm",
   "on_fail": "exception",
-  "llm_callable": "gpt-6-luna",
   "custom_prompt_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 }
 ```
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `llm_callable` | `string` | `"gpt-6-luna"` | LLM model for evaluation |
+| `llm_callable` | `string` | `DEFAULT_LLM_CALLABLE` | LLM model for evaluation |
 | `prompt_template` | `string` | Default template | Inline prompt template with `{query}` and `{answer}` placeholders |
 | `custom_prompt_id` | `UUID` | — | ID of a stored custom prompt. Resolved to `prompt_template` before validation. |
 | `on_fail` | `string` | `"fix"` | `"fix"`, `"exception"`, or `"rephrase"` |
@@ -124,7 +123,7 @@ DELETE /api/v1/guardrails/answer_relevance_prompts/{id}
 
 2. **Prompt construction** — The `prompt_template` is formatted with `{query}` and `{answer}` substituted. Returns a `FailResult` if a required placeholder is missing from the template.
 
-3. **LLM call** — Sends the constructed prompt to the configured LLM via LiteLLM with `max_tokens=1024`. Reasoning models such as `gpt-6-luna` count hidden reasoning tokens against this limit, so it leaves room for reasoning as well as the one-word answer. If the model supports reasoning, `reasoning_effort="medium"` is also sent; other models don't receive it.
+3. **LLM call** — Sends the constructed prompt to the configured LLM via LiteLLM with `max_tokens=1024`. Reasoning models count hidden reasoning tokens against this limit, so it leaves room for reasoning as well as the one-word answer. If the model supports reasoning, `reasoning_effort="medium"` is also sent; other models don't receive it.
 
    An empty reply is treated as an unexpected response (see step 4) rather than an LLM error.
 
@@ -183,7 +182,7 @@ Result: FAIL — "Input must be a JSON string with 'query' and 'answer' fields."
 
 Live run against the OpenAI API (November 2026), default prompt template, comparing the default `gpt-6-luna` with `gpt-5.6-sol` and `gpt-4o-mini` on the same pairs.
 
-**Dataset:** 100 query/answer pairs on healthcare and education topics, in English and Hinglish. The October 2026 pairs weren't kept, so this is a new set and the numbers aren't directly comparable with that run. Questions are 25 in-scope rows per domain from `backend/app/evaluation/datasets/topic_relevance/` (`sample(random_state=7)`). 50 pair each question with an answer written by `gpt-4o-mini` (expected `YES`). 50 pair each question with another same-domain question's answer (expected `NO`).
+**Dataset:** 100 healthcare and education pairs in English and Hinglish, from 25 in-scope questions per domain in `backend/app/evaluation/datasets/topic_relevance/` (`random_state=7`). 50 pair a question with a `gpt-4o-mini`-written answer (expected `YES`); 50 pair it with another question's answer (expected `NO`). Not comparable with the October 2026 run, whose pairs weren't kept.
 
 | Model | Accuracy | F1 | Wrong results | Latency (typical / slowest 5%) | Output tokens, highest |
 |---|---|---|---|---|---|
@@ -191,20 +190,12 @@ Live run against the OpenAI API (November 2026), default prompt template, compar
 | `gpt-5.6-sol` (`reasoning_effort="medium"`) | 0.89 | 0.88 | 11 | 1.2s / 2.3s | 125 (115 reasoning) |
 | `gpt-4o-mini` | 0.96 | 0.96 | 4 | 0.8s / 1.4s | 1 |
 
-`gpt-6-luna` ranges are across three identical runs. `gpt-4o-mini` wrote the correct answers, so its score is probably flattering.
+`gpt-6-luna` ranges are across three runs. `gpt-4o-mini` wrote the correct answers, so its score is likely inflated.
 
-- **No wrong answers passed.** All three models failed all 50 mismatched answers. Every wrong result was a correct answer being rejected.
-- **`gpt-6-luna` is stricter.** It rejects about 7 more correct answers than `gpt-5.6-sol`. Some of those answers are thin or partly wrong (for example, a generic answer to "How do I prepare for product based company interviews?"), but others are fine, such as "kya baby ko dhoop mein bithana theek hota hai?" answered with sensible advice. Use a custom prompt if that's too strict for your domain.
-- **No empty or cut-off replies** in 300 `gpt-6-luna` calls. Its highest usage was 428 tokens, so the limit was raised from 512 to 1024 to keep headroom.
-- **`gpt-6-luna` is about 1.5x slower** than `gpt-5.6-sol` per call, with a longer slow tail. Expect roughly 2–8s per call.
-
-**Repeat check on a smaller set (December 2026).** `gpt-5.6-sol` was run three times on 50 of the pairs above: 26 correct and 24 mismatched, balanced across domains.
-
-| Model | Accuracy | F1 | Wrong results | Latency (typical / slowest 5%) | Output tokens, highest |
-|---|---|---|---|---|---|
-| `gpt-5.6-sol` (`reasoning_effort="medium"`) | 0.88–0.90 | 0.87–0.89 | 5–6 | 1.1–1.2s / 2.0–2.5s | 143 (133 reasoning) |
-
-This matches the full-set result. No wrong answer passed; every error was a correct answer being rejected.
+- Every wrong result was a correct answer rejected; no model passed a mismatched answer.
+- `gpt-6-luna` is stricter than `gpt-5.6-sol`. Use a custom prompt if the default is too strict for your domain.
+- `gpt-6-luna` peaked at 428 output tokens, so the limit went from 512 to 1024.
+- 50-pair repeat on `gpt-5.6-sol` (December 2026, three runs): 0.88–0.90 accuracy, F1 0.87–0.89.
 
 ---
 

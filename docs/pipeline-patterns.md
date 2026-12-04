@@ -104,8 +104,7 @@ Copy-paste pipelines for common deployment scenarios.
     {
       "type": "topic_relevance",
       "on_fail": "rephrase",
-      "topic_relevance_config_id": "your-domain-config-uuid",
-      "llm_callable": "gpt-6-luna"
+      "topic_relevance_config_id": "your-domain-config-uuid"
     }
   ]
 }
@@ -139,8 +138,7 @@ Copy-paste pipelines for common deployment scenarios.
     {
       "type": "topic_relevance",
       "on_fail": "rephrase",
-      "topic_relevance_config_id": "healthcare-scope-uuid",
-      "llm_callable": "gpt-6-luna"
+      "topic_relevance_config_id": "healthcare-scope-uuid"
     }
   ]
 }

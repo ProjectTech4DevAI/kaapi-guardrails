@@ -961,15 +961,14 @@ Validates whether a user message falls within the configured topic scope, using 
 {
   "type": "topic_relevance",
   "on_fail": "rephrase",
-  "topic_relevance_config_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "llm_callable": "gpt-6-luna"
+  "topic_relevance_config_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 }
 ```
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `topic_relevance_config_id` | `UUID` | required | ID of a stored topic relevance config |
-| `llm_callable` | `string` | `"gpt-6-luna"` | LLM model for evaluation |
+| `llm_callable` | `string` | `DEFAULT_LLM_CALLABLE` | LLM model for evaluation |
 | `prompt_schema_version` | `int` | `1` | Prompt template version |
 | `on_fail` | `string` | `"fix"` | Use `"rephrase"` or `"exception"` — no fix available |
 
@@ -1158,7 +1157,7 @@ Validates whether an LLM-generated answer is actually relevant to the user's que
 |----------|-------|
 | Type | `answer_relevance_custom_llm` |
 | Implementation | Local (LiteLLM-based) |
-| Speed | Slow (about 2–8s with `gpt-6-luna`, LLM API call). See [evaluation results](validators/answer-relevance.md#evaluation-results). |
+| Speed | Slow (about 2–8s with the default model, LLM API call). See [evaluation results](validators/answer-relevance.md#evaluation-results). |
 | `fix_value` | No |
 | Requires API key | OpenAI API key |
 
@@ -1168,14 +1167,13 @@ Validates whether an LLM-generated answer is actually relevant to the user's que
 {
   "type": "answer_relevance_custom_llm",
   "on_fail": "exception",
-  "llm_callable": "gpt-6-luna",
   "custom_prompt_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 }
 ```
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `llm_callable` | `string` | `"gpt-6-luna"` | LLM model for evaluation |
+| `llm_callable` | `string` | `DEFAULT_LLM_CALLABLE` | LLM model for evaluation |
 | `prompt_template` | `string` | Default template | Inline template with `{query}` and `{answer}` placeholders |
 | `custom_prompt_id` | `UUID` | — | ID of a stored custom prompt |
 | `on_fail` | `string` | `"fix"` | Always use `"exception"` or `"rephrase"` — no fix available |
@@ -1628,7 +1626,6 @@ Then register in `validators.json` and add the type to the `ValidatorType` enum.
 ### LLM Validators
 
 - **Put LLM validators at the end of the chain** — Slowest and most expensive
-- **Use `gpt-6-luna` as default** — The standard model for LLM validators
 - **Test topic configs with diverse examples** — Too narrow frustrates users; too broad defeats the purpose
 
 ### Operations
@@ -1789,10 +1786,9 @@ LLM critics catch what rules can't. A slur filter doesn't understand sarcasm. A 
 ### "How do I reduce latency?"
 
 1. Put cheap validators first (lexical < 10ms, ML 100–300ms, LLM 500ms–2s)
-2. Keep LLM validators on the default `gpt-6-luna` model
-3. Use `"validation_method": "full"` for `nsfw_text` if per-sentence isn't needed
-4. Set `"device": "cuda"` for `nsfw_text` on GPU infrastructure
-5. Narrow `entity_types` for `pii_remover` — detecting 3 types is faster than 15
+2. Use `"validation_method": "full"` for `nsfw_text` if per-sentence isn't needed
+3. Set `"device": "cuda"` for `nsfw_text` on GPU infrastructure
+4. Narrow `entity_types` for `pii_remover` — detecting 3 types is faster than 15
 
 ### "Can validators run asynchronously?"
 
@@ -2089,6 +2085,7 @@ else:
 |----------|----------|-------------|
 | `AUTH_TOKEN` | Yes | Bearer token for main API |
 | `OPENAI_API_KEY` | For LLM validators | Used by `topic_relevance`, `llm_critic`, `answer_relevance_custom_llm` |
+| `DEFAULT_LLM_CALLABLE` | No (default `gpt-6-luna`) | LiteLLM model for LLM validators and content-safety translation when a config sets no `llm_callable` |
 | `GUARDRAILS_HUB_API_KEY` | For hub validators | Required for `ban_list`, `llamaguard_7b`, `nsfw_text`, `profanity_free` |
 | `POSTGRES_*` | Yes | Database connection settings |
 
