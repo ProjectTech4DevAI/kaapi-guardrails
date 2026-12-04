@@ -53,11 +53,7 @@ _OPTIONAL_FIELDS = (
     "classification_confidence_score",
     "localized_fallback",
 )
-# Reasoning models (e.g. gpt-5.6-sol) accept reasoning_effort; non-reasoning models reject it.
 _REASONING_EFFORT = "medium"
-# Ceiling on output tokens, hidden reasoning included. Sized well above observed
-# gpt-5.6-sol usage at medium effort (max ~260) so it only stops runaway calls;
-# doubled when localized_fallback is requested.
 _MAX_TOKENS = 1024
 # Errors the caller can't trigger: these skip, everything else fails.
 _SKIP_ERRORS = (
