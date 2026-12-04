@@ -1234,7 +1234,7 @@ GET /api/v1/guardrails/answer_relevance_prompts/?organization_id=1&project_id=10
 
 1. Parses the JSON string to extract `query` and `answer`. Returns `FailResult` immediately if malformed or either field is empty.
 2. Formats the `prompt_template` with the values. Returns `FailResult` if a placeholder is missing.
-3. Sends to the LLM via LiteLLM with `max_tokens=1024` (room for hidden reasoning tokens), plus `reasoning_effort="medium"` when the model supports reasoning.
+3. Sends to the LLM via LiteLLM with `max_tokens=512` (room for hidden reasoning tokens), plus `reasoning_effort="medium"` when the model supports reasoning.
 4. Strips and uppercases the response. Checks `.startswith("YES")` or `.startswith("NO")`.
 5. Catches LLM API exceptions and returns them as `FailResult`.
 

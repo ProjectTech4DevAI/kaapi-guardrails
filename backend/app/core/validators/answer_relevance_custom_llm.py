@@ -30,7 +30,7 @@ DEFAULT_PROMPT_TEMPLATE = (
     "Answer only YES or NO."
 )
 
-_MAX_TOKENS = 1024
+_MAX_TOKENS = 512
 _REASONING_EFFORT = "medium"
 
 

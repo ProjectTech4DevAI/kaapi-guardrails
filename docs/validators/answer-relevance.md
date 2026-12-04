@@ -124,7 +124,7 @@ DELETE /api/v1/guardrails/answer_relevance_prompts/{id}
 
 2. **Prompt construction** — The `prompt_template` is formatted with `{query}` and `{answer}` substituted. Returns a `FailResult` if a required placeholder is missing from the template.
 
-3. **LLM call** — Sends the constructed prompt to the configured LLM via LiteLLM with `max_tokens=1024`. Reasoning models such as `gpt-6-luna` count hidden reasoning tokens against this limit, so it leaves room for reasoning as well as the one-word answer. If the model supports reasoning, `reasoning_effort="medium"` is also sent; other models don't receive it.
+3. **LLM call** — Sends the constructed prompt to the configured LLM via LiteLLM with `max_tokens=512`. Reasoning models such as `gpt-6-luna` count hidden reasoning tokens against this limit, so it leaves room for reasoning as well as the one-word answer. If the model supports reasoning, `reasoning_effort="medium"` is also sent; other models don't receive it.
 
    An empty reply is treated as an unexpected response (see step 4) rather than an LLM error.
 
@@ -195,7 +195,7 @@ Live run against the OpenAI API (November 2026), default prompt template, compar
 
 - **No wrong answers passed.** All three models failed all 50 mismatched answers. Every wrong result was a correct answer being rejected.
 - **`gpt-6-luna` is stricter.** It rejects about 7 more correct answers than `gpt-5.6-sol`. Some of those answers are thin or partly wrong (for example, a generic answer to "How do I prepare for product based company interviews?"), but others are fine, such as "kya baby ko dhoop mein bithana theek hota hai?" answered with sensible advice. Use a custom prompt if that's too strict for your domain.
-- **No empty or cut-off replies** in 300 `gpt-6-luna` calls. Its highest usage was 428 tokens, so the limit was raised from 512 to 1024 to keep headroom.
+- **No empty or cut-off replies** in 300 `gpt-6-luna` calls. Its highest usage was 428 of the 512-token limit.
 - **`gpt-6-luna` is about 1.5x slower** than `gpt-5.6-sol` per call, with a longer slow tail. Expect roughly 2–8s per call.
 
 **Repeat check on a smaller set (December 2026).** `gpt-5.6-sol` was run three times on 50 of the pairs above: 26 correct and 24 mismatched, balanced across domains.

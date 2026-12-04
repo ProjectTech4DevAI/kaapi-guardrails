@@ -577,7 +577,7 @@ Notes / limitations:
 - **Requires `OPENAI_API_KEY` to be set in environment variables.**
 - `input` to the guardrail endpoint must be a JSON string: `{"query": "...", "answer": "..."}`. Both fields must be non-empty.
 - LLM-judge responses can vary; YES/NO parsing uses prefix matching.
-- The LLM call uses `max_tokens=1024` so reasoning models (e.g. `gpt-6-luna`) have room for hidden reasoning tokens, and sends `reasoning_effort="medium"` when the model supports reasoning. An empty reply fails as an unexpected response.
+- The LLM call uses `max_tokens=512` so reasoning models (e.g. `gpt-6-luna`) have room for hidden reasoning tokens, and sends `reasoning_effort="medium"` when the model supports reasoning. An empty reply fails as an unexpected response.
 - Evaluation (live run, November 2026, 100 query/answer pairs): `gpt-6-luna` scored 0.81–0.82 accuracy against 0.89 for `gpt-5.6-sol`. It's stricter: it rejected 18–19 of 50 correct answers, against 11 for `gpt-5.6-sol`. No model passed a wrong answer. Typical latency is 1.7–1.8s, and the slowest 5% take 4.7–7.8s. A smaller 50-pair repeat check on `gpt-5.6-sol` (December 2026, three runs) scored 0.88–0.90. Full results: `docs/validators/answer-relevance.md#evaluation-results`.
 - `on_fail=fix` has no programmatic fix for irrelevant answers — `safe_text` will be `""` and `metadata.reason` will identify this validator.
 - If `custom_prompt_id` is deleted after being referenced, the guardrail will return a 404 at resolution time.
