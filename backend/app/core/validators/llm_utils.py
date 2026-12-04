@@ -14,13 +14,9 @@ def traced_completion(**kwargs):
     to expose in traces. Validators import this (aliased as ``completion``)
     so there's one place that decision lives.
     """
-    # litellm 1.81/1.82 (capped by guardrails-ai) doesn't map the gpt-6 family:
-    # it forwards max_tokens, which OpenAI rejects, and drops reasoning_effort as
-    # unsupported. max_completion_tokens works on every current OpenAI chat model.
     if "max_tokens" in kwargs:
         kwargs["max_completion_tokens"] = kwargs.pop("max_tokens")
     if "reasoning_effort" in kwargs:
-        # Callers only send it after supports_reasoning() says the model accepts it.
         kwargs.setdefault("allowed_openai_params", ["reasoning_effort"])
     return completion(**kwargs)
 
