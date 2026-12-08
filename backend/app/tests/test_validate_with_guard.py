@@ -536,15 +536,15 @@ def _build_mock_guard_with_fail_result(validator_name: str, error_message: str):
     return MockGuard()
 
 
-def test_nsfw_error_message_redacts_input():
-    """Case 2: when the failing validator is nsfw_text, the original input should
+def test_slur_match_error_message_redacts_input():
+    """Case 2: when the failing validator is uli_slur_match, the original input should
     be stripped from the error response."""
     unsafe_input = "this is some unsafe content"
-    error_msg = f"The following sentences in your response were found to be NSFW:\n\n- {unsafe_input}"
+    error_msg = f"Mentioned toxic words:\n\n- {unsafe_input}"
 
     with patch(
         "app.api.routes.guardrails.build_guard",
-        return_value=_build_mock_guard_with_fail_result("nsfw_text", error_msg),
+        return_value=_build_mock_guard_with_fail_result("uli_slur_match", error_msg),
     ), patch("app.api.routes.guardrails.add_validator_logs"):
         response = _validate_with_guard(
             payload=_build_payload(unsafe_input),
@@ -561,7 +561,7 @@ def test_nsfw_error_message_redacts_input():
 
 def test_all_validators_redact_input_from_error_message():
     """Case 2: input text should be stripped from the error message for any validator,
-    not just nsfw_text (everything after the first colon is dropped)."""
+    not just uli_slur_match (everything after the first colon is dropped)."""
     input_text = "some input text"
     error_msg = f"Found banned word in: {input_text}"
 
@@ -582,8 +582,8 @@ def test_all_validators_redact_input_from_error_message():
     assert input_text not in response.error
 
 
-def test_nsfw_exception_redacts_input():
-    """Case 3: when an nsfw_text exception message contains the input, the original
+def test_validator_exception_redacts_input():
+    """Case 3: when a validator exception message contains the input, the original
     input should be stripped from the error response (everything after the first colon is dropped).
     """
     unsafe_input = "this is some unsafe content"
@@ -591,7 +591,7 @@ def test_nsfw_exception_redacts_input():
     with patch(
         "app.api.routes.guardrails.build_guard",
         side_effect=Exception(
-            f"Validation failed for field with errors: The following sentences in your response were found to be NSFW:\n\n- {unsafe_input}"
+            f"Validation failed for field with errors: Mentioned toxic words:\n\n- {unsafe_input}"
         ),
     ):
         response = _validate_with_guard(

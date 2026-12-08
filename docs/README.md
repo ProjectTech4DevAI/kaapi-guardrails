@@ -12,7 +12,7 @@ Start here if you're new.
 |-----|--------------|
 | [Getting Started](getting-started.md) | Install, configure, run your first validator in < 5 minutes |
 | [Core Concepts](core-concepts.md) | Mental model: validators, pipelines, pass/fail, on-fail actions |
-| [All Validators](validators.md) | All 9 validators — index, comparison table, individual deep dives |
+| [All Validators](validators.md) | All 8 validators — index, comparison table, individual deep dives |
 | [Pipeline Design Patterns](pipeline-patterns.md) | Low-latency, high-precision, enterprise, and human-escalation pipelines |
 | [Confidence & Decisioning](confidence-and-decisioning.md) | Thresholds, scores, block vs. escalate vs. rephrase |
 | [Custom Validators](custom-validators.md) | Build your own: regex, API-backed, LLM-based |
@@ -64,6 +64,6 @@ For when you need to go further.
 }
 ```
 
-**Available validators:** `uli_slur_match` · `content_safety` · `pii_remover` · `gender_assumption_bias` · `ban_list` · `topic_relevance` · `llm_critic` · `nsfw_text` · `answer_relevance_custom_llm`
+**Available validators:** `uli_slur_match` · `content_safety` · `pii_remover` · `gender_assumption_bias` · `ban_list` · `topic_relevance` · `llm_critic` · `answer_relevance_custom_llm`
 
 **on_fail actions:** `fix` (default) · `exception` · `rephrase`

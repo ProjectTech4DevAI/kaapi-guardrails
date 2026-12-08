@@ -33,11 +33,6 @@ Input Text
 └────────┬────────┘
          │
     ▼
-┌─────────────────┐
-│  nsfw_text      │  → checks for NSFW content
-└────────┬────────┘
-         │
-    ▼
  Safe Text (or null if exception fired)
 ```
 
@@ -80,7 +75,7 @@ You can validate at two points in the LLM flow.
 **Output validation** (after the LLM):
 - Catches model hallucinations, biased language, toxic content
 - Validates what users actually see
-- Validators: `gender_assumption_bias`, `nsfw_text`, `llm_critic`
+- Validators: `gender_assumption_bias`, `llm_critic`
 
 Use the `stage` field when creating stored validator configs (`"stage": "input"` or `"stage": "output"`).
 
@@ -93,7 +88,7 @@ A critical design decision is choosing the right type of validator for your use 
 | Type | Speed | Cost | Explainable | Nuanced | Examples |
 |------|-------|------|------------|---------|---------|
 | Lexical / regex | Fast | Free | Yes | No | `uli_slur_match`, `ban_list` |
-| Embeddings / ML model | Fast | Low | Partial | Partial | `nsfw_text` |
+| Embeddings / ML model | Fast | Low | Partial | Partial | `content_safety`, `pii_remover` |
 | LLM critic | Slow | Medium | Yes | Yes | `topic_relevance`, `llm_critic` |
 
 **Rule of thumb:** Start with deterministic validators. Add LLM-based validators only for cases where context and nuance matter — and always put them last in the chain.
@@ -105,7 +100,6 @@ A critical design decision is choosing the right type of validator for your use 
 Some validators return a confidence score alongside pass/fail:
 
 - **`pii_remover`** — Presidio assigns a confidence score (0–1) per detected entity. The `threshold` config sets the minimum confidence required to redact.
-- **`nsfw_text`** — HuggingFace transformer returns a probability score. The `threshold` config sets the cutoff.
 - **`topic_relevance`** — LLM critic scores relevance 0–3. The pipeline fails if score < 2.
 - **`llm_critic`** — Per-metric scores (0–`max_score`). Configurable threshold per metric.
 

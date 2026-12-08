@@ -1,3 +1,5 @@
+import sys
+from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
 
 import pandas as pd
@@ -287,9 +289,11 @@ def test_pipeline_loaded_once_per_model(monkeypatch):
         loads.append(model)
         return MagicMock()
 
-    import transformers
-
-    monkeypatch.setattr(transformers, "pipeline", fake_hf_pipeline)
+    # transformers is a lazy module whose attribute cache ignores setattr patches,
+    # so swap the whole module for the duration of the test.
+    monkeypatch.setitem(
+        sys.modules, "transformers", SimpleNamespace(pipeline=fake_hf_pipeline)
+    )
     try:
         ContentSafety(model_name="m1")
         ContentSafety(model_name="m1")

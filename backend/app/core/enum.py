@@ -57,6 +57,5 @@ class ValidatorType(Enum):
     TopicRelevance = "topic_relevance"
     TopicRelevanceLLM = "topic_relevance_llm"
     LLMCritic = "llm_critic"
-    NSFWText = "nsfw_text"
     AnswerRelevanceCustomLLM = "answer_relevance_custom_llm"
     ContentSafety = "content_safety"

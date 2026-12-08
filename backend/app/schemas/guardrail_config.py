@@ -26,9 +26,6 @@ from app.core.validators.config.lexical_slur_safety_validator_config import (
 from app.core.validators.config.llm_critic_safety_validator_config import (
     LLMCriticSafetyValidatorConfig,
 )
-from app.core.validators.config.nsfw_text_safety_validator_config import (
-    NSFWTextSafetyValidatorConfig,
-)
 from app.core.validators.config.pii_remover_safety_validator_config import (
     PIIRemoverSafetyValidatorConfig,
 )
@@ -48,7 +45,6 @@ ValidatorConfigItem = Annotated[
         LexicalSlurSafetyValidatorConfig,
         LLMCriticSafetyValidatorConfig,
         PIIRemoverSafetyValidatorConfig,
-        NSFWTextSafetyValidatorConfig,
         TopicRelevanceSafetyValidatorConfig,
         TopicRelevanceLLMSafetyValidatorConfig,
     ],

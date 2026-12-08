@@ -72,11 +72,6 @@ Recommended validator pipelines for specific deployment scenarios.
       "severity": "all"
     },
     {
-      "type": "nsfw_text",
-      "on_fail": "exception",
-      "threshold": 0.7
-    },
-    {
       "type": "pii_remover",
       "on_fail": "fix",
       "threshold": 0.4
@@ -103,12 +98,6 @@ Recommended validator pipelines for specific deployment scenarios.
       "on_fail": "exception",
       "languages": ["en", "hi"],
       "severity": "all"
-    },
-    {
-      "type": "nsfw_text",
-      "on_fail": "exception",
-      "threshold": 0.6,
-      "validation_method": "sentence"
     },
     {
       "type": "topic_relevance",

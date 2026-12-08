@@ -42,7 +42,6 @@ dependencies = [
     "torch>=2.0.0",
     "guardrails-ai-ban-list>=0.1.0",
     "guardrails-ai-llm-critic>=0.1.0",
-    "guardrails-ai-nsfw-text>=0.1.0",
 ]
 
 [dependency-groups]

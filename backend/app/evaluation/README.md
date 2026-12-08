@@ -44,7 +44,7 @@ backend/app/evaluation/
 ├── topic_relevance/
 │   └── run.py                             # Topic relevance evaluation script
 └── toxicity/
-    └── run.py                             # Toxicity evaluation script (NSFWText, LexicalSlur)
+    └── run.py                             # Toxicity evaluation script (LexicalSlur)
 ```
 
 ## Prerequisites
@@ -232,7 +232,7 @@ python3 app/evaluation/topic_relevance/run.py --backend topic_relevance_llm
 
 ---
 
-### Toxicity (`nsfw_text`, `lexical_slur`)
+### Toxicity (`lexical_slur`)
 
 **Script:** `app/evaluation/toxicity/run.py`
 
@@ -255,23 +255,15 @@ Each row is tagged with `dataset` = its source name. To add or refresh a source,
 
 > HASOC (Hate Speech and Offensive Content) is a multilingual benchmark (mainly Hindi, English, and code-mixed text) for detecting hate speech, offensive language, and abusive content in social media.
 
-**What it does:** Runs two validators — `NSFWText` and `LexicalSlur` — against the combined dataset. For each validator, a binary prediction is recorded (`1` if `FailResult`, `0` otherwise) and compared against the ground truth label to compute classification metrics, further broken down per original `dataset` source (`source_metrics`). A `combined_pred` column (logical OR across whichever validators ran, computed from their already-produced `*_pred` columns without re-running anything) is also recorded, with its own `combined` entry (and `source_metrics` breakdown) in the metrics JSON — useful for seeing each validator's standalone effectiveness alongside what running them together would catch, both overall and per source.
+**What it does:** Runs the `LexicalSlur` validator against the combined dataset. A binary prediction is recorded (`1` if `FailResult`, `0` otherwise) and compared against the ground truth label to compute classification metrics, further broken down per original `dataset` source (`source_metrics`). A `combined_pred` column (logical OR across whichever validators ran) and a matching `combined` entry in the metrics JSON are also written; with only `lexical_slur` available, they equal its own prediction.
 
 `LexicalSlur` (`uli_slur_match`) is evaluated here rather than in its own script — this eval covers it over a superset of the rows its standalone eval used, so to reproduce that older run exactly, use `--validators lexical_slur --sources lexical`.
-
-Use `--validators` to run only a subset of validators instead of both:
-
-```bash
-python3 app/evaluation/toxicity/run.py --validators lexical_slur nsfw_text
-```
 
 Use `--sources` to run only rows from a subset of original sources instead of all three:
 
 ```bash
 python3 app/evaluation/toxicity/run.py --sources hasoc lexical
 ```
-
-The two flags can be combined. `--validators` is useful for skipping `nsfw_text` when only exercising `lexical_slur` locally.
 
 **Output:**
 
@@ -287,8 +279,6 @@ outputs/toxicity/metrics.json
 ```bash
 python3 app/evaluation/toxicity/run.py
 ```
-
-> **Note:** `NSFWText` downloads the `textdetox/xlmr-large-toxicity-classifier` model on first run.
 
 ---
 

@@ -32,10 +32,10 @@ ORDER BY inserted_at;
 
 ```json
 {
-  "name": "nsfw_text",
+  "name": "content_safety",
   "input": "original text here",
   "output": null,
-  "error": "NSFW content detected with confidence 0.87 (threshold: 0.80)",
+  "error": "Toxic content detected (score 0.87)",
   "outcome": "FAIL"
 }
 ```
@@ -118,7 +118,7 @@ Replay the specific input with a lower threshold or additional validators.
 To reproduce a specific failure, extract the original request and replay it with a different configuration:
 
 ```python
-# Replay with a lower nsfw_text threshold
+# Replay with a lower content_safety threshold
 replay_request = {
     "request_id": str(uuid.uuid4()),
     "organization_id": 1,
@@ -126,8 +126,8 @@ replay_request = {
     "input": original_input,  # from request_log.request_text
     "validators": [
         {
-            "type": "nsfw_text",
-            "threshold": 0.6,  # lower threshold to see if it now fires
+            "type": "content_safety",
+            "threshold": 0.4,  # lower threshold to see if it now fires
             "on_fail": "exception"
         }
     ]

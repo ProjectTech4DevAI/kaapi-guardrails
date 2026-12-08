@@ -30,7 +30,7 @@ Copy-paste pipelines for common deployment scenarios.
 
 **Expected latency:** < 100ms  
 **Coverage:** High-severity slurs, custom banned terms  
-**Trade-off:** Misses nuanced cases (context-dependent harm, NSFW without explicit words)
+**Trade-off:** Misses nuanced cases (context-dependent harm, toxicity without explicit words)
 
 ---
 
@@ -38,30 +38,24 @@ Copy-paste pipelines for common deployment scenarios.
 
 **When to use:** Social platforms, community tools, gaming chat. You need nuance but can afford a few hundred ms.
 
-**Strategy:** Deterministic first, ML fallback, LLM critic for borderline content.
+**Strategy:** Slur list plus a multilingual toxicity classifier in one validator. Toxic messages are replaced with a fallback reply.
 
 ```json
 {
   "validators": [
     {
-      "type": "uli_slur_match",
-      "on_fail": "exception",
-      "languages": ["en", "hi"],
-      "severity": "all"
-    },
-    {
-      "type": "nsfw_text",
-      "on_fail": "exception",
-      "threshold": 0.8,
-      "validation_method": "sentence"
+      "type": "content_safety",
+      "on_fail": "fix",
+      "slur_severity": "all",
+      "threshold": 0.5
     }
   ]
 }
 ```
 
-**Expected latency:** 300–800ms  
-**Coverage:** Slurs, NSFW  
-**Trade-off:** Higher cost per request
+**Expected latency:** ~30ms on CPU  
+**Coverage:** Slurs, toxicity (English, Hindi, Hinglish)  
+**Trade-off:** Classifier can false-flag borderline text; tune `threshold`
 
 ---
 
@@ -177,11 +171,6 @@ Copy-paste pipelines for common deployment scenarios.
       "on_fail": "rephrase",
       "languages": ["en", "hi"],
       "severity": "medium"
-    },
-    {
-      "type": "nsfw_text",
-      "on_fail": "rephrase",
-      "threshold": 0.6
     }
   ]
 }
@@ -195,8 +184,6 @@ if response["data"]["rephrase_needed"]:
     # Optionally: log to human review queue
     flag_for_human_review(request_id, original_input)
 ```
-
-A lower threshold (e.g., `0.6` instead of `0.8`) means more borderline content gets flagged rather than silently passed. Tune this based on your false-positive tolerance.
 
 ---
 
@@ -218,11 +205,11 @@ Different validators in the same pipeline can use different on_fail actions. Thi
   "validators": [
     { "type": "pii_remover", "on_fail": "fix" },        // silently fix
     { "type": "uli_slur_match", "on_fail": "rephrase" }, // ask user to rewrite
-    { "type": "nsfw_text", "on_fail": "exception" }      // hard block
+    { "type": "ban_list", "on_fail": "exception", "banned_words": ["confidential"] } // hard block
   ]
 }
 ```
 
-If `nsfw_text` fires, the pipeline stops and returns an error. If only `uli_slur_match` fires, the user sees the rephrase prompt. If only `pii_remover` fires, the fixed text is returned silently.
+If `ban_list` fires, the pipeline stops and returns an error. If only `uli_slur_match` fires, the user sees the rephrase prompt. If only `pii_remover` fires, the fixed text is returned silently.
 
 The last on_fail that fires wins in terms of the response behavior.

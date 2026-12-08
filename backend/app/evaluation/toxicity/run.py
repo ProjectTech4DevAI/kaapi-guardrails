@@ -21,32 +21,7 @@ DATASET_PATH = BASE_DIR / "datasets" / "toxicity" / "toxicity_test_combined.csv"
 SOURCE_NAMES = ["hasoc", "sharechat", "lexical"]
 
 
-def _build_nsfw_text():
-    # Imported lazily so selecting other validators via --validators doesn't require
-    # the nsfw_text package (and its model download) to be usable.
-    from guardrails_ai.nsfw_text import NSFWText
-
-    return NSFWText(
-        threshold=0.8,
-        validation_method="sentence",
-        device="cpu",
-        model_name="textdetox/xlmr-large-toxicity-classifier",
-        on_fail="noop",
-        use_local=True,
-    )
-
-
 VALIDATORS = {
-    "nsfw_text": {
-        "build": _build_nsfw_text,
-        "config_fields": lambda v: {
-            "threshold": 0.8,
-            "validation_method": "sentence",
-            "device": "cpu",
-            "model_name": "textdetox/xlmr-large-toxicity-classifier",
-            "use_local": True,
-        },
-    },
     "lexical_slur": {
         "build": lambda: LexicalSlur(on_fail="noop"),
         "config_fields": lambda v: {

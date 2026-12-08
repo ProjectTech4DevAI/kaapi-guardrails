@@ -12,7 +12,6 @@ Current validator manifest:
 - `ban_list` (source: `hub://guardrails/ban_list`)
 - `llm_critic` (source: `hub://guardrails/llm_critic`) - https://guardrailsai.com/hub/validator/guardrails/llm_critic
 - `topic_relevance` (source: `local`)
-- `nsfw_text` (source: `hub://guardrails/nsfw_text`)
 - `answer_relevance_custom_llm` (source: `local`)
 - `content_safety` (source: `local`) - wraps `uli_slur_match` and a HuggingFace toxicity classifier (default `textdetox/bert-multilingual-toxicity-classifier`)
 
@@ -56,7 +55,7 @@ This project supports three `on_fail` behaviors at runtime:
 
   - Uses a custom fix callable that delegates to the validator's `fix_value`.
   - If a validator returns `fix_value`, validation succeeds and API returns that transformed value as `safe_text`.
-  - If the `fix_value` is empty (e.g. `nsfw_text` has no programmatic fix), `safe_text` is `""` and the response `metadata` will include a `reason` field explaining which validator caused the empty output.
+  - If the `fix_value` is empty (e.g. `topic_relevance` has no programmatic fix), `safe_text` is `""` and the response `metadata` will include a `reason` field explaining which validator caused the empty output.
   - Typical outcome: redaction/anonymization/substitution without asking user to retry.
 - `exception`
 
@@ -409,46 +408,6 @@ Evaluation (live run, November 2026):
 - `gpt-6-luna` is about 1.4x slower than `gpt-5.6-sol`. Expect roughly 3–6s per call.
 - Repeat check on a smaller set (December 2026): 50 rows, 16 out of scope (8 out of scope and 17 in scope per domain, `random_state=42`), `gpt-5.6-sol`, three runs. Accuracy was 0.86 on every run, with identical verdicts each time. It caught 10 / 16 out-of-scope rows and wrongly blocked 1 / 34. F1 was 0.74, latency 2.0–2.2s typical, and the highest usage 236 output tokens.
 
-### 8) NSFW Text Validator (`nsfw_text`)
-
-Code:
-
-- Config: `backend/app/core/validators/config/nsfw_text_safety_validator_config.py`
-- Source: Guardrails Hub (`hub://guardrails/nsfw_text`)
-
-What it does:
-
-- Classifies text as NSFW (not safe for work) using a [HuggingFace transformer model](https://huggingface.co/michellejieli/NSFW_text_classifier).
-- Validates at the sentence level by default; fails if any sentence exceeds the configured threshold.
-
-Why this is used:
-
-- Catches sexually explicit or otherwise inappropriate content that may not be covered by profanity or slur lists.
-- Model-based approach handles paraphrased or implicit NSFW content better than keyword matching.
-
-Recommendation:
-
-- `input` and `output`
-  - Why `input`: prevents explicit user messages from being processed or logged.
-  - Why `output`: prevents the model from returning NSFW content to end users.
-
-Parameters / customization:
-
-- `threshold: float` (default: `0.8`) — probability threshold above which text is classified as NSFW
-- `validation_method: str` (default: `"sentence"`) — granularity of validation:
-  - `"sentence"`: each sentence is classified independently; validation fails if **any** sentence exceeds the threshold. Preferred when inputs are multi-sentence and you want to catch a single offensive sentence without failing the whole message.
-  - `"full"`: the entire text is passed as one unit for classification. Use when inputs are short (single-sentence messages or responses) or when you want to evaluate overall tone rather than per-sentence content.
-- `device: str | None` (default: `"cpu"`) — inference device (`"cpu"` or `"cuda"`)
-- `model_name: str | None` (default: `"michellejieli/NSFW_text_classifier"`) — HuggingFace model identifier used for classification. Must emit an `"NSFW"` label — `guardrails_ai.nsfw_text.NSFWText.is_nsfw()` only matches `label == "NSFW"`, so a differently-labeled classifier (e.g. a toxicity/hate-speech model) will never fail validation regardless of score.
-- `on_fail`
-
-Notes / limitations:
-
-- Model runs locally; first use will download the model weights unless pre-cached.
-- Default model is English-focused; multilingual NSFW detection may require a different `model_name`.
-- No programmatic fix is applied — with `on_fail=fix`, `safe_text` will be `""` and the response `metadata.reason` will identify this validator as the cause.
-- **Latency**: this validator runs a local transformer model on CPU. For short, single-turn WhatsApp-style messages, sentence-level inference typically adds ~200–500 ms per request on CPU. Use `validation_method="full"` for shorter inputs to avoid per-sentence overhead. For high-throughput deployments, consider using GPU (`device="cuda"`) or moving this validator to async post-processing rather than the synchronous request path.
-
 ### 10) Answer Relevance Custom LLM Validator (`answer_relevance_custom_llm`)
 
 Code:
@@ -636,7 +595,7 @@ explicitly passes `use_local=True`. If it's omitted, the base class falls back t
 `not get_use_remote_inference(settings.rc)` — i.e. it silently follows whatever
 `use_remote_inferencing` is set to in the developer's own `~/.guardrailsrc`, a machine-level file
 outside this repo. Some `guardrails_ai` validators declare `has_guardrails_endpoint=True` and have
-a real remote code path (e.g. `NSFWText`); for those, an unset `use_local` on a machine with
+a real remote code path; for those, an unset `use_local` on a machine with
 `use_remote_inferencing=true` means the validator quietly tries to hit the sunset Hub endpoint
 instead of running the local model.
 
@@ -644,9 +603,8 @@ instead of running the local model.
 `has_guardrails_endpoint=True` in its `@register_validator(...)` decorator (grep the installed
 package). If it does, its config's `build()` must pass `use_local=True` explicitly** — that's
 the only way to force local inference regardless of what a teammate's `~/.guardrailsrc` says.
-`NSFWText` is the current example (`nsfw_text_safety_validator_config.py`); its own
-`__init__` reads `self.use_local` to decide whether to load the HF pipeline locally or fall
-through to a remote call against the (sunset) Hub inference endpoint.
+None of the currently installed `guardrails_ai` validators (`BanList`, `LLMCritic`) declare it,
+so no config passes `use_local=True` today.
 
 This is **not** a blanket rule to add `use_local=True` everywhere — most validator constructors
 here don't even accept it. `BanList`'s `__init__` has no `**kwargs` at all and raises
@@ -667,7 +625,6 @@ don't need it.
 - `backend/app/core/validators/config/lexical_slur_safety_validator_config.py`
 - `backend/app/core/validators/config/gender_assumption_bias_safety_validator_config.py`
 - `backend/app/core/validators/config/topic_relevance_safety_validator_config.py`
-- `backend/app/core/validators/config/nsfw_text_safety_validator_config.py`
 - `backend/app/core/validators/config/answer_relevance_custom_llm_safety_validator_config.py`
 - `backend/app/core/validators/answer_relevance_custom_llm.py`
 - `backend/app/core/validators/config/content_safety_safety_validator_config.py`
