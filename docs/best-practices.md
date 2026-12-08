@@ -78,7 +78,7 @@ Use `POST /api/v1/guardrails/ban_lists/` to create and manage ban lists. This le
 
 They're the slowest and most expensive. Only run them if cheaper validators haven't already blocked the content.
 
-### Use `gpt-5.6-sol` as your default LLM callable
+### Use `gpt-6-luna` as your default LLM callable
 
 It is the standard model for moderation tasks across all LLM validators.
 

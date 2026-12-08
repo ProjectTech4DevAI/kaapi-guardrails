@@ -1,9 +1,10 @@
 from unittest.mock import MagicMock, patch
 
+import litellm
 import pytest
 from guardrails.validators import FailResult, PassResult
 
-from app.core.constants import REPHRASE_ON_FAIL_PREFIX
+from app.core.constants import REPHRASE_ON_FAIL_PREFIX, SKIPPED_METADATA_KEY
 from app.core.enum import GuardrailOnFail
 from app.core.validators.config.topic_relevance_llm_safety_validator_config import (
     TopicRelevanceLLMSafetyValidatorConfig,
@@ -127,21 +128,67 @@ def test_fails_when_system_prompt_is_whitespace_only():
     assert "blank" in result.error_message
 
 
-def test_fails_gracefully_when_llm_raises(validator):
+def _llm_error(cls):
+    return cls(message="boom", llm_provider="openai", model="gpt-4o-mini")
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        _llm_error(litellm.AuthenticationError),
+        _llm_error(litellm.APIConnectionError),
+        _llm_error(litellm.Timeout),
+        _llm_error(litellm.ServiceUnavailableError),
+        _llm_error(litellm.InternalServerError),
+        # Revoked key.
+        _llm_error(litellm.BadRequestError),
+    ],
+    ids=lambda e: type(e).__name__,
+)
+def test_skips_when_llm_unreachable(validator, exc):
+    with patch("app.core.validators.topic_relevance_llm.completion", side_effect=exc):
+        result = validator._validate("How do I bake bread?")
+
+    assert isinstance(result, PassResult)
+    assert result.metadata[SKIPPED_METADATA_KEY] == (
+        f"Validator skipped: LLM call failed ({type(exc).__name__})"
+    )
+    assert "boom" in result.metadata["skip_detail"]
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        # Input-caused errors must not skip.
+        _llm_error(litellm.ContextWindowExceededError),
+        _llm_error(litellm.ContentPolicyViolationError),
+        _llm_error(litellm.RateLimitError),
+        UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed"),
+        Exception("unexpected"),
+    ],
+    ids=lambda e: type(e).__name__,
+)
+def test_fails_when_llm_error_is_not_infrastructure(validator, exc):
+    with patch("app.core.validators.topic_relevance_llm.completion", side_effect=exc):
+        result = validator._validate("How do I bake bread?")
+
+    assert isinstance(result, FailResult)
+    assert result.error_message == f"LLM call failed: {type(exc).__name__}"
+
+
+def test_fails_when_response_has_no_choices(validator):
+    empty = MagicMock()
+    empty.choices = []
     with patch(
-        "app.core.validators.topic_relevance_llm.completion",
-        side_effect=Exception("network timeout"),
+        "app.core.validators.topic_relevance_llm.completion", return_value=empty
     ):
         result = validator._validate("How do I bake bread?")
 
     assert isinstance(result, FailResult)
-    assert "LLM call failed" in result.error_message
-    assert "network timeout" in result.error_message
+    assert "unparseable" in result.error_message
 
 
 def test_fails_gracefully_when_content_is_none(validator):
-    # Reasoning models (gpt-5.6-sol) return content=None when the budget is
-    # spent on hidden reasoning; must surface as unparseable, not a crash.
     with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
         mock_llm.return_value = _make_llm_response(None)
         result = validator._validate("How do I bake bread?")
@@ -475,7 +522,7 @@ def test_fallback_doubles_max_tokens_cap():
 
 
 def test_reasoning_model_gets_medium_effort():
-    validator = _fallback_validator(llm_callable="gpt-5.6-sol")
+    validator = _fallback_validator(llm_callable="gpt-6-luna")
     with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
         mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
         validator._validate("How do I make pasta?")
