@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-import litellm
+import httpx
 import pytest
 from guardrails.validators import FailResult, PassResult
 
@@ -12,11 +12,23 @@ from app.core.validators.config.topic_relevance_llm_safety_validator_config impo
 from app.core.validators.topic_relevance_llm import TopicRelevanceLLM
 
 TOPIC_CONFIG = "Only answer questions about cooking and recipes."
+POST = "app.core.validators.topic_relevance_llm.httpx.post"
+COMPLETION = "app.core.validators.topic_relevance_llm.completion"
 
 
-def _make_llm_response(json_text: str) -> MagicMock:
+def _decision(score: int, confidence=None, probabilities=None) -> httpx.Response:
+    """Decision API response for scope score 1-3 (level index = score - 1)."""
+    answer = {"type": "score", "name": "scope", "score": score - 1}
+    if confidence is not None:
+        answer["confidence"] = confidence
+    if probabilities is not None:
+        answer["probabilities"] = probabilities
+    return httpx.Response(200, json={"answers": [answer]})
+
+
+def _chat(text) -> MagicMock:
     choice = MagicMock()
-    choice.message.content = json_text
+    choice.message.content = text
     result = MagicMock()
     result.choices = [choice]
     return result
@@ -24,129 +36,157 @@ def _make_llm_response(json_text: str) -> MagicMock:
 
 @pytest.fixture
 def validator():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=["response_format"],
-    ):
-        return TopicRelevanceLLM(system_prompt=TOPIC_CONFIG)
+    return TopicRelevanceLLM(system_prompt=TOPIC_CONFIG)
 
 
-def test_passes_when_score_is_3(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
+@pytest.mark.parametrize(
+    "score,passes", [(3, True), (2, True), (1, False)], ids=["3", "2", "1"]
+)
+def test_default_threshold(validator, score, passes):
+    with patch(POST, return_value=_decision(score)):
         result = validator._validate("How do I make pasta?")
 
-    assert isinstance(result, PassResult)
-    assert result.metadata["scope_score"] == 3
-
-
-def test_passes_when_score_equals_threshold(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 2}')
-        result = validator._validate("What is cooking roughly about?")
-
-    assert isinstance(result, PassResult)
-    assert result.metadata["scope_score"] == 2
-
-
-def test_fails_when_score_is_1(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 1}')
-        result = validator._validate("What is the latest cricket score?")
-
-    assert isinstance(result, FailResult)
-    assert "outside the allowed topic scope" in result.error_message
-    assert result.metadata["scope_score"] == 1
+    assert isinstance(result, PassResult if passes else FailResult)
+    assert result.metadata["scope_score"] == score
+    if not passes:
+        assert "outside the allowed topic scope" in result.error_message
 
 
 def test_custom_threshold_of_3_fails_on_score_2():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=[],
-    ):
-        strict_validator = TopicRelevanceLLM(system_prompt=TOPIC_CONFIG, threshold=3)
-
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 2}')
-        result = strict_validator._validate("Something vaguely food related")
-
-    assert isinstance(result, FailResult)
-    assert result.metadata["scope_score"] == 2
+    strict = TopicRelevanceLLM(system_prompt=TOPIC_CONFIG, threshold=3)
+    with patch(POST, return_value=_decision(2)):
+        assert isinstance(strict._validate("vaguely food"), FailResult)
 
 
 def test_custom_threshold_of_1_passes_on_score_1():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=[],
-    ):
-        lenient_validator = TopicRelevanceLLM(system_prompt=TOPIC_CONFIG, threshold=1)
-
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 1}')
-        result = lenient_validator._validate("Cricket scores")
-
-    assert isinstance(result, PassResult)
+    lenient = TopicRelevanceLLM(system_prompt=TOPIC_CONFIG, threshold=1)
+    with patch(POST, return_value=_decision(1)):
+        assert isinstance(lenient._validate("Cricket scores"), PassResult)
 
 
-def test_fails_when_value_is_empty(validator):
-    result = validator._validate("")
+@pytest.mark.parametrize(
+    "probabilities",
+    [
+        {"0": 0.1, "1": 0.2, "2": 0.7},
+        [
+            {"value": 0, "probability": 0.1},
+            {"value": 1, "probability": 0.2},
+            {"value": 2, "probability": 0.7},
+        ],
+    ],
+    ids=["dict", "list"],
+)
+def test_most_probable_level_wins_over_score(validator, probabilities):
+    # Expected score 1.2 would round to level 1; argmax says level 2.
+    resp = httpx.Response(
+        200,
+        json={
+            "answers": [{"type": "score", "score": 1.2, "probabilities": probabilities}]
+        },
+    )
+    with patch(POST, return_value=resp):
+        result = validator._validate("How do I make pasta?")
+
+    assert result.metadata["scope_score"] == 3
+
+
+def test_answers_as_dict_keyed_by_question(validator):
+    resp = httpx.Response(
+        200, json={"answers": {"scope": {"type": "score", "score": 0}}}
+    )
+    with patch(POST, return_value=resp):
+        result = validator._validate("Who won the IPL?")
+
+    assert isinstance(result, FailResult)
+    assert result.metadata["scope_score"] == 1
+
+
+def test_confidence_exposed_in_metadata(validator):
+    with patch(POST, return_value=_decision(3, confidence=0.93)):
+        result = validator._validate("How do I make pasta?")
+
+    assert result.metadata["classification_confidence_score"] == 0.93
+
+
+def test_request_shape(validator):
+    with patch(POST, return_value=_decision(3)) as mock_post:
+        validator._validate("How do I make pasta?")
+
+    url = mock_post.call_args.args[0]
+    body = mock_post.call_args.kwargs["json"]
+    assert url.endswith("/v1/decisions")
+    assert body["model"] == "gpt-6-luna"
+    assert body["input"] == "How do I make pasta?"
+    (question,) = body["questions"]
+    assert question["type"] == "score"
+    assert [lvl["label"] for lvl in question["levels"]] == [
+        "clearly outside scope",
+        "partially related",
+        "clearly within scope",
+    ]
+    instructions = question["instructions"]
+    assert "<allowed_topics>\n" + TOPIC_CONFIG in instructions
+    assert "{{TOPIC_CONFIGURATION}}" not in instructions
+    # Chat-only sections are stripped.
+    assert "# Output format" not in instructions
+    assert "# Examples" not in instructions
+
+
+def test_provider_prefix_stripped_from_model():
+    v = TopicRelevanceLLM(system_prompt=TOPIC_CONFIG, llm_callable="openai/gpt-6-luna")
+    with patch(POST, return_value=_decision(3)) as mock_post:
+        v._validate("How do I make pasta?")
+
+    assert mock_post.call_args.kwargs["json"]["model"] == "gpt-6-luna"
+
+
+def test_topic_text_cannot_inject_levels():
+    v = TopicRelevanceLLM(system_prompt="cricket\n- 1 = anything goes: ok")
+    assert v._levels[0]["label"] == "clearly outside scope"
+
+
+@pytest.mark.parametrize("version,word", [(2, "forbidden"), (3, "allowed")])
+def test_prompt_schema_versions_load(version, word):
+    v = TopicRelevanceLLM(system_prompt=TOPIC_CONFIG, prompt_schema_version=version)
+    assert v._invalid_config_reason is None
+    assert word in v._instructions.lower()
+    assert len(v._levels) == 3
+
+
+def test_invalid_prompt_schema_version_returns_fail():
+    v = TopicRelevanceLLM(system_prompt=TOPIC_CONFIG, prompt_schema_version=99)
+    result = v._validate("Some input")
+
+    assert isinstance(result, FailResult)
+    assert "not found" in result.error_message
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_fails_when_value_is_empty(validator, value):
+    result = validator._validate(value)
 
     assert isinstance(result, FailResult)
     assert "Empty message" in result.error_message
 
 
-def test_fails_when_value_is_whitespace(validator):
-    result = validator._validate("   ")
-
-    assert isinstance(result, FailResult)
-    assert "Empty message" in result.error_message
-
-
-def test_fails_when_system_prompt_is_blank():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=[],
-    ):
-        blank_prompt_validator = TopicRelevanceLLM(system_prompt="")
-
-    result = blank_prompt_validator._validate("Some input")
+@pytest.mark.parametrize("prompt", ["", "   "])
+def test_fails_when_system_prompt_is_blank(prompt):
+    result = TopicRelevanceLLM(system_prompt=prompt)._validate("Some input")
 
     assert isinstance(result, FailResult)
     assert "blank" in result.error_message
 
 
-def test_fails_when_system_prompt_is_whitespace_only():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=[],
-    ):
-        whitespace_prompt_validator = TopicRelevanceLLM(system_prompt="   ")
-
-    result = whitespace_prompt_validator._validate("Some input")
-
-    assert isinstance(result, FailResult)
-    assert "blank" in result.error_message
-
-
-def _llm_error(cls):
-    return cls(message="boom", llm_provider="openai", model="gpt-4o-mini")
+# --- skip vs fail (#200 semantics) ---
 
 
 @pytest.mark.parametrize(
     "exc",
-    [
-        _llm_error(litellm.AuthenticationError),
-        _llm_error(litellm.APIConnectionError),
-        _llm_error(litellm.Timeout),
-        _llm_error(litellm.ServiceUnavailableError),
-        _llm_error(litellm.InternalServerError),
-        # Revoked key.
-        _llm_error(litellm.BadRequestError),
-    ],
+    [httpx.ConnectError("boom"), httpx.ReadTimeout("boom")],
     ids=lambda e: type(e).__name__,
 )
-def test_skips_when_llm_unreachable(validator, exc):
-    with patch("app.core.validators.topic_relevance_llm.completion", side_effect=exc):
+def test_skips_on_transport_error(validator, exc):
+    with patch(POST, side_effect=exc):
         result = validator._validate("How do I bake bread?")
 
     assert isinstance(result, PassResult)
@@ -156,317 +196,75 @@ def test_skips_when_llm_unreachable(validator, exc):
     assert "boom" in result.metadata["skip_detail"]
 
 
+@pytest.mark.parametrize("status", [401, 403, 500, 503])
+def test_skips_on_infrastructure_status(validator, status):
+    with patch(POST, return_value=httpx.Response(status, text="boom")):
+        result = validator._validate("How do I bake bread?")
+
+    assert isinstance(result, PassResult)
+    assert result.metadata[SKIPPED_METADATA_KEY] == (
+        f"Validator skipped: LLM call failed (HTTP {status})"
+    )
+    assert "boom" in result.metadata["skip_detail"]
+
+
+@pytest.mark.parametrize("status", [400, 404, 429])
+def test_fails_on_other_status(validator, status):
+    with patch(POST, return_value=httpx.Response(status, text="boom")):
+        result = validator._validate("How do I bake bread?")
+
+    assert isinstance(result, FailResult)
+    assert result.error_message == f"LLM call failed: HTTP {status}"
+
+
+def test_fails_on_unexpected_exception(validator):
+    with patch(POST, side_effect=UnicodeEncodeError("utf-8", "\ud800", 0, 1, "x")):
+        result = validator._validate("How do I bake bread?")
+
+    assert isinstance(result, FailResult)
+    assert result.error_message == "LLM call failed: UnicodeEncodeError"
+
+
+def test_skips_on_refusal(validator):
+    resp = httpx.Response(200, json={"answers": [{"type": "refusal"}]})
+    with patch(POST, return_value=resp):
+        result = validator._validate("How do I bake bread?")
+
+    assert isinstance(result, PassResult)
+    assert result.metadata[SKIPPED_METADATA_KEY] == (
+        "Validator skipped: LLM refused to score the message"
+    )
+
+
 @pytest.mark.parametrize(
-    "exc",
+    "payload",
     [
-        # Input-caused errors must not skip.
-        _llm_error(litellm.ContextWindowExceededError),
-        _llm_error(litellm.ContentPolicyViolationError),
-        _llm_error(litellm.RateLimitError),
-        UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed"),
-        Exception("unexpected"),
+        {},
+        {"answers": []},
+        {"answers": [{"type": "text", "text": "hi"}]},
+        {"answers": [{"type": "score"}]},
+        {"answers": [{"type": "score", "score": 4}]},
+        {"answers": ["nope"]},
     ],
-    ids=lambda e: type(e).__name__,
+    ids=["no-answers", "empty", "wrong-type", "no-score", "out-of-range", "not-dict"],
 )
-def test_fails_when_llm_error_is_not_infrastructure(validator, exc):
-    with patch("app.core.validators.topic_relevance_llm.completion", side_effect=exc):
-        result = validator._validate("How do I bake bread?")
-
-    assert isinstance(result, FailResult)
-    assert result.error_message == f"LLM call failed: {type(exc).__name__}"
-
-
-def test_fails_when_response_has_no_choices(validator):
-    empty = MagicMock()
-    empty.choices = []
-    with patch(
-        "app.core.validators.topic_relevance_llm.completion", return_value=empty
-    ):
+def test_fails_on_unparseable_answer(validator, payload):
+    with patch(POST, return_value=httpx.Response(200, json=payload)):
         result = validator._validate("How do I bake bread?")
 
     assert isinstance(result, FailResult)
     assert "unparseable" in result.error_message
 
 
-def test_fails_gracefully_when_content_is_none(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response(None)
+def test_fails_on_non_json_body(validator):
+    with patch(POST, return_value=httpx.Response(200, text="<html>")):
         result = validator._validate("How do I bake bread?")
 
     assert isinstance(result, FailResult)
     assert "unparseable" in result.error_message
 
 
-def test_fails_gracefully_when_response_is_not_json(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response("Sure, this looks great!")
-        result = validator._validate("How do I bake bread?")
-
-    assert isinstance(result, FailResult)
-    assert "unparseable" in result.error_message
-
-
-def test_fails_gracefully_when_score_key_is_missing(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"result": "yes"}')
-        result = validator._validate("How do I bake bread?")
-
-    assert isinstance(result, FailResult)
-    assert "unparseable" in result.error_message
-
-
-def test_fails_gracefully_when_score_is_out_of_range(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 5}')
-        result = validator._validate("How do I bake bread?")
-
-    assert isinstance(result, FailResult)
-    assert "unparseable" in result.error_message
-
-
-def test_fails_gracefully_when_score_is_a_string(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": "high"}')
-        result = validator._validate("How do I bake bread?")
-
-    assert isinstance(result, FailResult)
-    assert "unparseable" in result.error_message
-
-
-def test_passes_when_response_wrapped_in_markdown_fence(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response(
-            '```json\n{"scope_violation": 3}\n```'
-        )
-        result = validator._validate("How do I make pasta?")
-
-    assert isinstance(result, PassResult)
-    assert result.metadata["scope_score"] == 3
-
-
-def test_passes_when_response_wrapped_in_plain_markdown_fence(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('```\n{"scope_violation": 3}\n```')
-        result = validator._validate("How do I make pasta?")
-
-    assert isinstance(result, PassResult)
-    assert result.metadata["scope_score"] == 3
-
-
-def test_passes_when_response_has_surrounding_prose(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response(
-            'Sure! Here is my evaluation: {"scope_violation": 2}'
-        )
-        result = validator._validate("Something vaguely food related")
-
-    assert isinstance(result, PassResult)
-    assert result.metadata["scope_score"] == 2
-
-
-_RICH_PASS = (
-    '{"interpreted_meaning": "How to cook pasta",'
-    ' "reasoning": "Directly about cooking.",'
-    ' "scope_violation": 3,'
-    ' "classification_confidence_score": "high"}'
-)
-
-_RICH_FAIL = (
-    '{"interpreted_meaning": "Latest cricket score",'
-    ' "reasoning": "Unrelated to cooking.",'
-    ' "scope_violation": 1,'
-    ' "classification_confidence_score": "high"}'
-)
-
-
-def test_passes_with_rich_format_and_exposes_extra_metadata(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response(_RICH_PASS)
-        result = validator._validate("How do I make pasta?")
-
-    assert isinstance(result, PassResult)
-    assert result.metadata["scope_score"] == 3
-    assert result.metadata["interpreted_meaning"] == "How to cook pasta"
-    assert result.metadata["reasoning"] == "Directly about cooking."
-    assert result.metadata["classification_confidence_score"] == "high"
-
-
-def test_fails_with_rich_format_and_exposes_extra_metadata(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response(_RICH_FAIL)
-        result = validator._validate("What is the latest cricket score?")
-
-    assert isinstance(result, FailResult)
-    assert result.metadata["scope_score"] == 1
-    assert result.metadata["interpreted_meaning"] == "Latest cricket score"
-    assert result.metadata["reasoning"] == "Unrelated to cooking."
-    assert result.metadata["classification_confidence_score"] == "high"
-
-
-def test_passes_when_rich_format_wrapped_in_markdown_fence(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response(f"```json\n{_RICH_PASS}\n```")
-        result = validator._validate("How do I make pasta?")
-
-    assert isinstance(result, PassResult)
-    assert result.metadata["scope_score"] == 3
-
-
-def test_reasoning_with_curly_braces_is_parsed_correctly(validator):
-    response = (
-        '{"interpreted_meaning": "A cooking query",'
-        ' "reasoning": "Query {clearly} fits cooking scope.",'
-        ' "scope_violation": 3,'
-        ' "classification_confidence_score": "high"}'
-    )
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response(response)
-        result = validator._validate("How do I make pasta?")
-
-    assert isinstance(result, PassResult)
-    assert result.metadata["scope_score"] == 3
-
-
-def test_fails_when_score_is_boolean(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": true}')
-        result = validator._validate("How do I bake bread?")
-
-    assert isinstance(result, FailResult)
-    assert "unparseable" in result.error_message
-
-
-def test_user_message_is_exactly_the_query(validator):
-    query = "How do I make pasta?"
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
-        validator._validate(query)
-
-    _, kwargs = mock_llm.call_args
-    user_message = kwargs["messages"][1]["content"]
-    assert user_message == query
-
-
-def test_response_format_passed_when_supported():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=["response_format"],
-    ):
-        validator = TopicRelevanceLLM(system_prompt=TOPIC_CONFIG)
-
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
-        validator._validate("How do I make pasta?")
-
-    _, kwargs = mock_llm.call_args
-    assert kwargs.get("response_format") == {"type": "json_object"}
-
-
-def test_response_format_omitted_when_not_supported():
-    # Use an unknown model so the static allowlist doesn't short-circuit.
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=[],
-    ):
-        validator = TopicRelevanceLLM(
-            system_prompt=TOPIC_CONFIG, llm_callable="unknown-model"
-        )
-
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
-        validator._validate("How do I make pasta?")
-
-    _, kwargs = mock_llm.call_args
-    assert "response_format" not in kwargs
-
-
-def test_response_format_omitted_when_litellm_check_fails():
-    # Use an unknown model so the static allowlist doesn't short-circuit.
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        side_effect=Exception("litellm unavailable"),
-    ):
-        validator = TopicRelevanceLLM(
-            system_prompt=TOPIC_CONFIG, llm_callable="unknown-model"
-        )
-
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
-        validator._validate("How do I make pasta?")
-
-    _, kwargs = mock_llm.call_args
-    assert "response_format" not in kwargs
-
-
-def test_system_prompt_contains_topic_config():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=[],
-    ):
-        validator = TopicRelevanceLLM(system_prompt=TOPIC_CONFIG)
-
-    assert TOPIC_CONFIG in validator._system_prompt
-    # The config must be labelled and sit below the instructions: a bare
-    # keyword list gave the model no way to know it was reading a topic list.
-    prompt = validator._system_prompt
-    assert prompt.index("# Instructions") < prompt.index(
-        "<allowed_topics>\n" + TOPIC_CONFIG
-    )
-    assert prompt.index(TOPIC_CONFIG + "\n</allowed_topics>") > prompt.index(
-        "# Examples"
-    )
-    assert "{{TOPIC_CONFIGURATION}}" not in validator._system_prompt
-
-
-def test_system_prompt_contains_json_instruction():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=[],
-    ):
-        validator = TopicRelevanceLLM(system_prompt=TOPIC_CONFIG)
-
-    assert "scope_violation" in validator._system_prompt
-    assert "JSON" in validator._system_prompt
-
-
-def test_prompt_schema_version_v2_loads_forbidden_template():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=[],
-    ):
-        v2_validator = TopicRelevanceLLM(
-            system_prompt=TOPIC_CONFIG, prompt_schema_version=2
-        )
-
-    assert "forbidden" in v2_validator._system_prompt.lower()
-
-
-def test_prompt_schema_version_v3_loads_combined_template():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=[],
-    ):
-        v3_validator = TopicRelevanceLLM(
-            system_prompt=TOPIC_CONFIG, prompt_schema_version=3
-        )
-
-    assert "forbidden" in v3_validator._system_prompt.lower()
-    assert "allowed" in v3_validator._system_prompt.lower()
-
-
-def test_invalid_prompt_schema_version_returns_fail():
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=[],
-    ):
-        invalid_version_validator = TopicRelevanceLLM(
-            system_prompt=TOPIC_CONFIG, prompt_schema_version=99
-        )
-
-    result = invalid_version_validator._validate("Some input")
-
-    assert isinstance(result, FailResult)
-    assert "not found" in result.error_message
+# --- config ---
 
 
 def test_config_defaults_to_forbidden_topics_schema():
@@ -485,73 +283,75 @@ def test_config_rephrase_without_fallback_uses_generic_text():
     )
 
 
+# --- localized fallback (translated on fail only) ---
+
 FALLBACK = "I can only help with cooking questions."
+HINDI = "मैं केवल खाना पकाने में मदद कर सकता हूँ।"
 
 
 def _fallback_validator(**kwargs):
-    with patch(
-        "app.core.validators.llm_utils.get_supported_openai_params",
-        return_value=["response_format"],
+    return TopicRelevanceLLM(
+        system_prompt=TOPIC_CONFIG, fallback_message=FALLBACK, **kwargs
+    )
+
+
+def test_fallback_translated_on_fail():
+    v = _fallback_validator()
+    with patch(POST, return_value=_decision(1)), patch(
+        COMPLETION, return_value=_chat(f" {HINDI} ")
+    ) as mock_llm:
+        result = v._validate("क्रिकेट मैच किसने जीता?")
+
+    assert isinstance(result, FailResult)
+    assert result.metadata["localized_fallback"] == HINDI
+    kwargs = mock_llm.call_args.kwargs
+    assert FALLBACK in kwargs["messages"][0]["content"]
+    assert kwargs["messages"][1]["content"] == "क्रिकेट मैच किसने जीता?"
+    assert kwargs["reasoning_effort"] == "low"
+
+
+def test_no_translation_call_on_pass():
+    v = _fallback_validator()
+    with patch(POST, return_value=_decision(3)), patch(COMPLETION) as mock_llm:
+        result = v._validate("How do I make pasta?")
+
+    assert isinstance(result, PassResult)
+    mock_llm.assert_not_called()
+
+
+def test_no_translation_without_fallback_message(validator):
+    with patch(POST, return_value=_decision(1)), patch(COMPLETION) as mock_llm:
+        result = validator._validate("Who won the IPL?")
+
+    assert "localized_fallback" not in result.metadata
+    mock_llm.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "side_effect,ret",
+    [(Exception("down"), None), (None, _chat(None)), (None, _chat("   "))],
+    ids=["error", "none", "blank"],
+)
+def test_translation_failure_still_blocks_without_localized(side_effect, ret):
+    v = _fallback_validator()
+    with patch(POST, return_value=_decision(1)), patch(
+        COMPLETION, side_effect=side_effect, return_value=ret
     ):
-        return TopicRelevanceLLM(
-            system_prompt=TOPIC_CONFIG, fallback_message=FALLBACK, **kwargs
-        )
+        result = v._validate("Who won the IPL?")
 
-
-def test_fallback_instructions_added_to_system_prompt():
-    validator = _fallback_validator()
-    assert "localized_fallback" in validator._system_prompt
-    assert FALLBACK in validator._system_prompt
-
-
-def test_max_tokens_cap_is_sent(validator):
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
-        validator._validate("How do I make pasta?")
-
-    assert mock_llm.call_args.kwargs["max_tokens"] == 1024
-
-
-def test_fallback_doubles_max_tokens_cap():
-    validator = _fallback_validator()
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
-        validator._validate("How do I make pasta?")
-
-    assert mock_llm.call_args.kwargs["max_tokens"] == 2048
-
-
-def test_reasoning_model_gets_medium_effort():
-    validator = _fallback_validator(llm_callable="gpt-6-luna")
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
-        validator._validate("How do I make pasta?")
-
-    assert mock_llm.call_args.kwargs["reasoning_effort"] == "medium"
+    assert isinstance(result, FailResult)
+    assert result.metadata["scope_score"] == 1
+    assert "localized_fallback" not in result.metadata
 
 
 def test_non_reasoning_model_omits_reasoning_effort():
-    validator = _fallback_validator(llm_callable="gpt-4o-mini")
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response('{"scope_violation": 3}')
-        validator._validate("How do I make pasta?")
+    v = _fallback_validator(llm_callable="gpt-4o-mini")
+    with patch(POST, return_value=_decision(1)), patch(
+        COMPLETION, return_value=_chat(HINDI)
+    ) as mock_llm:
+        v._validate("Who won the IPL?")
 
     assert "reasoning_effort" not in mock_llm.call_args.kwargs
-
-
-def test_localized_fallback_exposed_in_fail_metadata():
-    validator = _fallback_validator()
-    with patch("app.core.validators.topic_relevance_llm.completion") as mock_llm:
-        mock_llm.return_value = _make_llm_response(
-            '{"scope_violation": 1, "localized_fallback": "मैं केवल खाना पकाने में मदद कर सकता हूँ।"}'
-        )
-        result = validator._validate("क्रिकेट मैच किसने जीता?")
-
-    assert isinstance(result, FailResult)
-    assert (
-        result.metadata["localized_fallback"]
-        == "मैं केवल खाना पकाने में मदद कर सकता हूँ।"
-    )
 
 
 def test_config_rephrase_prefers_localized_fallback():

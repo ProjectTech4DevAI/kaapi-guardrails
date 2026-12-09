@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import json
 import logging
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Optional
 
-import litellm
+import httpx
 from guardrails import OnFailAction
 from guardrails.validators import (
     FailResult,
@@ -23,9 +23,7 @@ from app.core.constants import (
     TOPIC_OUT_OF_SCOPE_ERROR,
 )
 from app.core.validators.llm_utils import (
-    JSON_OBJECT_RESPONSE_FORMAT,
     supports_reasoning,
-    supports_response_format,
     traced_completion as completion,
 )
 
@@ -34,36 +32,66 @@ logger = logging.getLogger(__name__)
 _PROMPTS_DIR = Path(__file__).parent / "prompts" / "topic_relevance_llm"
 _CONFIG_PLACEHOLDER = "{{TOPIC_CONFIGURATION}}"
 
-
-def _extract_first_json_object(text: str) -> dict:
-    """Find and parse the first complete JSON object in *text*."""
-    start = text.find("{")
-    if start == -1:
-        raise ValueError("no JSON object found in response")
-    obj, _ = json.JSONDecoder().raw_decode(text, start)
-    return obj
-
-
-# Valid scope scores returned by the model; the highest means "clearly in scope".
+# Scoring goes through OpenAI's Decision API: one score question with three
+# levels (index 0/1/2 -> scope score 1/2/3). ~9x faster and ~4x cheaper than a
+# chat call on the 7,200-message multisector benchmark at similar accuracy.
+_DECISIONS_URL = "https://api.openai.com/v1/decisions"
+_TIMEOUT_S = 30
+_LEVEL_LINE = re.compile(r"^- ([123]) = (.+)$", re.MULTILINE)
 _VALID_SCORES = (1, 2, 3)
-# Extra fields the model may return alongside scope_violation.
-_OPTIONAL_FIELDS = (
-    "interpreted_meaning",
-    "reasoning",
-    "classification_confidence_score",
-    "localized_fallback",
-)
-_REASONING_EFFORT = "medium"
-_MAX_TOKENS = 1024
-# Errors the caller can't trigger: these skip, everything else fails.
-_SKIP_ERRORS = (
-    litellm.AuthenticationError,
-    litellm.PermissionDeniedError,
-    litellm.APIConnectionError,
-    litellm.Timeout,  # subclasses openai's APIConnectionError, not litellm's
-    litellm.ServiceUnavailableError,
-    litellm.InternalServerError,
-)
+# HTTP statuses the caller can't trigger: these skip, other errors fail.
+_SKIP_STATUSES = (401, 403)
+
+# Fail-path translation of fallback_message (chat call, blocked messages only).
+_FALLBACK_REASONING_EFFORT = "low"
+_FALLBACK_MAX_TOKENS = 1024
+
+
+def _split_template(template: str, topics: str) -> tuple[str, list[dict]]:
+    """Template -> (Decision API instructions with topics filled in, levels
+    ordered score 1..3). Levels come from the raw template so topic text can't
+    inject its own."""
+    instructions = template.replace(_CONFIG_PLACEHOLDER, topics).strip()
+    found = dict(_LEVEL_LINE.findall(template))
+    if sorted(found) != ["1", "2", "3"]:
+        raise ValueError("prompt template must define scores 1, 2 and 3")
+    levels = []
+    for score in ("1", "2", "3"):
+        label, _, description = found[score].partition(":")
+        levels.append(
+            {"label": label.strip(), "description": (description or label).strip()}
+        )
+    return instructions, levels
+
+
+def _skip(reason: str, detail: str = "") -> PassResult:
+    logger.error("topic_relevance_llm skipped: %s", reason)
+    return PassResult(
+        metadata={
+            SKIPPED_METADATA_KEY: f"Validator skipped: {reason}",
+            "skip_detail": detail[:500],
+        }
+    )
+
+
+def _first_answer(answers):
+    if isinstance(answers, dict):
+        return answers.get("scope") or next(iter(answers.values()), None)
+    return answers[0] if answers else None
+
+
+def _answer_level(ans: dict) -> int:
+    """Most probable level index, else the rounded expected score."""
+    raw = ans.get("probabilities")
+    if isinstance(raw, dict):
+        probs = {int(k): float(v) for k, v in raw.items()}
+    elif isinstance(raw, list):
+        probs = {int(p["value"]): float(p["probability"]) for p in raw}
+    else:
+        probs = {}
+    if probs:
+        return max(probs, key=probs.get)
+    return round(float(ans["score"]))
 
 
 @lru_cache(maxsize=8)
@@ -94,10 +122,12 @@ def _load_fallback_template() -> str:
 
 @register_validator(name="topic-relevance-llm", data_type="string")
 class TopicRelevanceLLM(Validator):
-    """Validates topic scope via a direct LLM call, scored 1-3 against `threshold`.
+    """Validates topic scope via OpenAI's Decision API, scored 1-3 against `threshold`.
 
     `prompt_schema_version` selects the scoring strategy: v1 = allowed topics
     only, v2 = forbidden topics only, v3 = combined (forbidden checked first).
+    With `fallback_message`, a blocked message also gets the fallback translated
+    into the user's language (`localized_fallback` metadata).
     """
 
     def __init__(
@@ -112,31 +142,31 @@ class TopicRelevanceLLM(Validator):
         super().__init__(on_fail=on_fail)
 
         self.llm_callable = llm_callable
+        # Decision API takes a bare OpenAI model id, e.g. "openai/gpt-6-luna" -> "gpt-6-luna".
+        self._decision_model = llm_callable.split("/")[-1]
         self.threshold = threshold
         self._invalid_config_reason: Optional[str] = None
-        self._system_prompt: Optional[str] = None
-        self._supports_response_format: bool = False
-        self._max_tokens = _MAX_TOKENS * 2 if fallback_message else _MAX_TOKENS
+        self._instructions: Optional[str] = None
+        self._levels: list[dict] = []
+        self._fallback_prompt: Optional[str] = None
 
         if not system_prompt or not system_prompt.strip():
             self._invalid_config_reason = "system_prompt is blank or missing"
             return
 
         try:
-            scoring_rules = _load_prompt_template(prompt_schema_version)
+            template = _load_prompt_template(prompt_schema_version)
+            self._instructions, self._levels = _split_template(
+                template, system_prompt.strip()
+            )
         except ValueError as e:
             self._invalid_config_reason = str(e)
             return
 
-        self._system_prompt = scoring_rules.replace(
-            _CONFIG_PLACEHOLDER, system_prompt.strip()
-        )
         if fallback_message:
-            fallback_rules = _load_fallback_template().replace(
+            self._fallback_prompt = _load_fallback_template().replace(
                 "{{FALLBACK_MESSAGE}}", fallback_message
             )
-            self._system_prompt = f"{self._system_prompt}\n\n{fallback_rules}"
-        self._supports_response_format = supports_response_format(llm_callable)
 
     def _validate(
         self, value: str, metadata: Optional[dict] = None
@@ -148,56 +178,89 @@ class TopicRelevanceLLM(Validator):
             return FailResult(error_message=EMPTY_MESSAGE_ERROR)
 
         try:
-            kwargs = {
-                "model": self.llm_callable,
-                "messages": [
-                    {"role": "system", "content": self._system_prompt},
-                    {"role": "user", "content": value},
-                ],
-                "max_tokens": self._max_tokens,
-            }
-            if supports_reasoning(self.llm_callable):
-                kwargs["reasoning_effort"] = _REASONING_EFFORT
-            if self._supports_response_format:
-                kwargs["response_format"] = JSON_OBJECT_RESPONSE_FORMAT
-
-            response = completion(**kwargs)
-        except Exception as e:
-            name = type(e).__name__
-            # Plain BadRequestError = revoked key; its subclasses are input-caused.
-            if not (isinstance(e, _SKIP_ERRORS) or type(e) is litellm.BadRequestError):
-                return FailResult(error_message=f"LLM call failed: {name}")
-            logger.error("topic_relevance_llm skipped: LLM call failed with %s", name)
-            return PassResult(
-                metadata={
-                    SKIPPED_METADATA_KEY: f"Validator skipped: LLM call failed ({name})",
-                    "skip_detail": str(e)[:500],
-                }
+            # Untraced on purpose (see llm_utils.traced_completion): httpx
+            # auto-instrumentation records only method/URL/status, never bodies.
+            response = httpx.post(
+                _DECISIONS_URL,
+                headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
+                json={
+                    "model": self._decision_model,
+                    "input": value,
+                    "questions": [
+                        {
+                            "type": "score",
+                            "name": "scope",
+                            "instructions": self._instructions,
+                            "levels": self._levels,
+                        }
+                    ],
+                },
+                timeout=_TIMEOUT_S,
             )
+        except httpx.TransportError as e:  # connect errors, timeouts
+            return _skip(f"LLM call failed ({type(e).__name__})", str(e))
+        except Exception as e:
+            return FailResult(error_message=f"LLM call failed: {type(e).__name__}")
 
-        content = ""
+        status = response.status_code
+        if status != 200:
+            reason = f"LLM call failed (HTTP {status})"
+            # Bad key / no access / OpenAI outage: skip. Rate limits and
+            # input-caused 4xx fail, as with the old chat path (#200).
+            if status in _SKIP_STATUSES or status >= 500:
+                return _skip(reason, response.text)
+            return FailResult(error_message=f"LLM call failed: HTTP {status}")
+
         try:
-            content = (response.choices[0].message.content or "").strip()
-            data = _extract_first_json_object(content)
-            score = data.get("scope_violation")
-            # `type(score) is not int` (not isinstance) deliberately rejects bool,
-            # which is an int subclass, so `true`/`false` are treated as invalid.
-            if type(score) is not int or score not in _VALID_SCORES:
+            answer = _first_answer(response.json().get("answers"))
+            if isinstance(answer, dict) and answer.get("type") == "refusal":
+                return _skip("LLM refused to score the message", str(answer))
+            if not isinstance(answer, dict) or answer.get("type") != "score":
+                raise ValueError(f"no score in answer: {answer!r}")
+            score = _answer_level(answer) + 1
+            if score not in _VALID_SCORES:
                 raise ValueError(f"unexpected score value: {score!r}")
         except Exception as e:
             return FailResult(
-                error_message=f"LLM returned an unparseable response: {e}. Raw: {content!r}"
+                error_message=f"LLM returned an unparseable response: {e}. "
+                f"Raw: {response.text[:500]!r}"
             )
 
         meta: dict = {"scope_score": score}
-        for field in _OPTIONAL_FIELDS:
-            if field in data:
-                meta[field] = data[field]
+        if answer.get("confidence") is not None:
+            meta["classification_confidence_score"] = answer["confidence"]
 
         if score >= self.threshold:
             return PassResult(value=value, metadata=meta)
+
+        if self._fallback_prompt:
+            localized = self._translate_fallback(value)
+            if localized:
+                meta["localized_fallback"] = localized
 
         return FailResult(
             error_message=TOPIC_OUT_OF_SCOPE_ERROR,
             metadata=meta,
         )
+
+    def _translate_fallback(self, value: str) -> Optional[str]:
+        """Fallback message in the user's language; None on any error (caller
+        then returns the untranslated fallback_message)."""
+        kwargs = {
+            "model": self.llm_callable,
+            "messages": [
+                {"role": "system", "content": self._fallback_prompt},
+                {"role": "user", "content": value},
+            ],
+            "max_tokens": _FALLBACK_MAX_TOKENS,
+        }
+        if supports_reasoning(self.llm_callable):
+            kwargs["reasoning_effort"] = _FALLBACK_REASONING_EFFORT
+        try:
+            response = completion(**kwargs)
+            return (response.choices[0].message.content or "").strip() or None
+        except Exception as e:
+            logger.warning(
+                "topic_relevance_llm fallback translation failed: %s", type(e).__name__
+            )
+            return None

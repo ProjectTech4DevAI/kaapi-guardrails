@@ -711,7 +711,7 @@ def test_resolve_validator_configs_rejects_topic_relevance_config_used_for_answe
 
 def test_erroring_validator_is_skipped_and_chain_continues():
     # Expired key: SKIPPED, text unchanged, next validator still runs.
-    import litellm
+    import httpx
     from guardrails import Guard
 
     from app.api.routes.guardrails import _summarize_validator_results
@@ -723,12 +723,8 @@ def test_erroring_validator_is_skipped_and_chain_continues():
         LexicalSlur(),
     )
     with patch(
-        "app.core.validators.topic_relevance_llm.completion",
-        side_effect=litellm.AuthenticationError(
-            message="Incorrect API key provided",
-            llm_provider="openai",
-            model="gpt-4o-mini",
-        ),
+        "app.core.validators.topic_relevance_llm.httpx.post",
+        return_value=httpx.Response(401, text="Incorrect API key provided"),
     ):
         result = guard.validate("How do I bake bread?")
 
@@ -736,4 +732,4 @@ def test_erroring_validator_is_skipped_and_chain_continues():
     outcomes = [r.outcome for r in _summarize_validator_results(guard, None)]
     assert outcomes == ["SKIPPED", "PASS"]
     skipped = _summarize_validator_results(guard, None)[0]
-    assert skipped.error == "Validator skipped: LLM call failed (AuthenticationError)"
+    assert skipped.error == "Validator skipped: LLM call failed (HTTP 401)"
