@@ -394,7 +394,7 @@ Parameters / customization:
 
 LLM calls:
 
-- Scoring: Decision API, 30s timeout. Metadata: `scope_score`, plus `classification_confidence_score` when the API returns a confidence. The chat-era `interpreted_meaning` / `reasoning` fields are no longer produced.
+- Scoring: Decision API, 30s timeout. Metadata: `scope_score`, plus `decision_confidence` (number) when the API returns a confidence. The chat-era `interpreted_meaning`, `reasoning` and `classification_confidence_score` fields are no longer produced.
 - Fallback translation (fail path only): `max_tokens=1024`, `reasoning_effort="low"` when the model supports reasoning.
 
 Why the Decision API (December 2026, 7,200 messages: 6 sectors × 6 languages, forbidden-topics lists, 300 crisis messages; see the "Guardrailed: is the off-topic check fast enough to run on every message?" post):
@@ -408,7 +408,7 @@ Why the Decision API (December 2026, 7,200 messages: 6 sectors × 6 languages, f
 | Time per message | 1.69 s | 0.19 s | 0.12 s |
 | Cost per 1,000 messages | $0.38 | $0.09 | $0.05 |
 
-JEV scored best, but the Decision API needs no new provider (OpenAI is already used, credits available) and is fast enough to run on every message. 17 / 7,200 answers were `refusal` (hence the skip).
+JEV scored best, but the Decision API needs no new provider (OpenAI is already used, credits available) and is fast enough to run on every message. 17 / 7,200 answers were `refusal` (hence the skip). These numbers come from the comparison harness (generic rubric in the question instructions, scope + message in `input`), not this validator's exact prompt layout.
 
 Earlier evaluation of the chat-completions path (live run, November 2026):
 

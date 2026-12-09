@@ -723,7 +723,7 @@ def test_erroring_validator_is_skipped_and_chain_continues():
         LexicalSlur(),
     )
     with patch(
-        "app.core.validators.topic_relevance_llm.httpx.post",
+        "app.core.validators.topic_relevance_llm._CLIENT.post",
         return_value=httpx.Response(401, text="Incorrect API key provided"),
     ):
         result = guard.validate("How do I bake bread?")

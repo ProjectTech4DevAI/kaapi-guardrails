@@ -12,7 +12,7 @@ from app.core.validators.config.topic_relevance_llm_safety_validator_config impo
 from app.core.validators.topic_relevance_llm import TopicRelevanceLLM
 
 TOPIC_CONFIG = "Only answer questions about cooking and recipes."
-POST = "app.core.validators.topic_relevance_llm.httpx.post"
+POST = "app.core.validators.topic_relevance_llm._CLIENT.post"
 COMPLETION = "app.core.validators.topic_relevance_llm.completion"
 
 
@@ -105,7 +105,7 @@ def test_confidence_exposed_in_metadata(validator):
     with patch(POST, return_value=_decision(3, confidence=0.93)):
         result = validator._validate("How do I make pasta?")
 
-    assert result.metadata["classification_confidence_score"] == 0.93
+    assert result.metadata["decision_confidence"] == 0.93
 
 
 def test_request_shape(validator):

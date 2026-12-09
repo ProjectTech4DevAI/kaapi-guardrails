@@ -37,6 +37,8 @@ _CONFIG_PLACEHOLDER = "{{TOPIC_CONFIGURATION}}"
 # chat call on the 7,200-message multisector benchmark at similar accuracy.
 _DECISIONS_URL = "https://api.openai.com/v1/decisions"
 _TIMEOUT_S = 30
+# Shared client: keep-alive saves a TLS handshake per message (latency is the point).
+_CLIENT = httpx.Client(timeout=_TIMEOUT_S)
 _LEVEL_LINE = re.compile(r"^- ([123]) = (.+)$", re.MULTILINE)
 _VALID_SCORES = (1, 2, 3)
 # HTTP statuses the caller can't trigger: these skip, other errors fail.
@@ -180,7 +182,7 @@ class TopicRelevanceLLM(Validator):
         try:
             # Untraced on purpose (see llm_utils.traced_completion): httpx
             # auto-instrumentation records only method/URL/status, never bodies.
-            response = httpx.post(
+            response = _CLIENT.post(
                 _DECISIONS_URL,
                 headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
                 json={
@@ -195,7 +197,6 @@ class TopicRelevanceLLM(Validator):
                         }
                     ],
                 },
-                timeout=_TIMEOUT_S,
             )
         except httpx.TransportError as e:  # connect errors, timeouts
             return _skip(f"LLM call failed ({type(e).__name__})", str(e))
@@ -228,7 +229,9 @@ class TopicRelevanceLLM(Validator):
 
         meta: dict = {"scope_score": score}
         if answer.get("confidence") is not None:
-            meta["classification_confidence_score"] = answer["confidence"]
+            # Numeric, unlike the chat-era "low|medium|high"
+            # classification_confidence_score, so it gets its own key.
+            meta["decision_confidence"] = answer["confidence"]
 
         if score >= self.threshold:
             return PassResult(value=value, metadata=meta)
