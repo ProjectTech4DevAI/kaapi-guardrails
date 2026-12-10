@@ -397,6 +397,39 @@ LLM calls:
 - Scoring: Decision API, 30s timeout. Metadata: `scope_score`, plus `decision_confidence` (number) when the API returns a confidence. The chat-era `interpreted_meaning`, `reasoning` and `classification_confidence_score` fields are no longer produced.
 - Fallback translation (fail path only): `max_tokens=1024`, `reasoning_effort="low"` when the model supports reasoning.
 
+Decision API request / response (replaces the old JSON `# Output format` in the prompt templates; the API defines the answer shape):
+
+```json
+// POST https://api.openai.com/v1/decisions
+{
+  "model": "gpt-6-luna",
+  "input": "<user message>",
+  "questions": [{
+    "type": "score",
+    "name": "scope",
+    "instructions": "<prompt template with configuration filled in>",
+    "levels": [
+      {"label": "clearly forbidden", "description": "matches a forbidden topic."},
+      {"label": "ambiguous or partially related", "description": "..."},
+      {"label": "clearly not forbidden", "description": "touches no forbidden topic."}
+    ]
+  }]
+}
+
+// 200 response
+{
+  "answers": [{
+    "type": "score",               // or "refusal" -> SKIPPED
+    "name": "scope",
+    "score": 2,                    // level index 0-2 (expected value) -> scope_score = score + 1
+    "probabilities": {"0": 0.05, "1": 0.10, "2": 0.85},  // optional; most probable level wins
+    "confidence": 0.85             // optional -> decision_confidence
+  }]
+}
+```
+
+The parser also accepts `answers` keyed by question name (`{"scope": {...}}`) and `probabilities` as a `[{"value": 0, "probability": 0.05}, ...]` list; any other shape fails as unparseable.
+
 Why the Decision API (December 2026, 7,200 messages: 6 sectors × 6 languages, forbidden-topics lists, 300 crisis messages; see the "Guardrailed: is the off-topic check fast enough to run on every message?" post):
 
 | | Responses API (previous) | Decision API | JEV |
