@@ -279,7 +279,7 @@ Toxicity with a fallback message (`content_safety` = slur list + multilingual to
 
 A message whose only problem is a listed slur is redacted instead (`Woh ladki randi hai` → `woh ladki [REDACTED_SLUR] hai` with `on_fail=fix`). See `docs/validators/content-safety.md`.
 
-If `topic_relevance_llm` cannot reach its LLM (e.g. an expired OpenAI key), it is skipped instead of flagging the message: its `outcome` is `SKIPPED`, `error` names the exception (`"Validator skipped: LLM call failed (AuthenticationError)"`), the text passes through unchanged and the remaining validators still run. Only infrastructure errors skip (auth, connection/timeout, provider 5xx, plain bad-request from a revoked key); errors the input can cause (context window, content policy) and rate limits still fail the check, as does an LLM reply that can't be parsed.
+If `topic_relevance_llm` cannot reach its LLM (e.g. an expired OpenAI key), it is skipped instead of flagging the message: its `outcome` is `SKIPPED`, `error` names the cause (`"Validator skipped: LLM call failed (HTTP 401)"`), the text passes through unchanged and the remaining validators still run. Only infrastructure errors skip (HTTP 401/403, connection/timeout, OpenAI 5xx), plus a Decision API `refusal` answer; other 4xx errors (including rate limits, 429) still fail the check, as does an answer that can't be parsed.
 
 When a validator with `on_fail=fix` has no programmatic fix (e.g. `profanity_free`), `safe_text` will be `""` and `metadata` will explain why:
 
