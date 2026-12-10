@@ -32,19 +32,16 @@ logger = logging.getLogger(__name__)
 _PROMPTS_DIR = Path(__file__).parent / "prompts" / "topic_relevance_llm"
 _CONFIG_PLACEHOLDER = "{{TOPIC_CONFIGURATION}}"
 
-# Scoring goes through OpenAI's Decision API: one score question with three
-# levels (index 0/1/2 -> scope score 1/2/3). ~9x faster and ~4x cheaper than a
-# chat call on the 7,200-message multisector benchmark at similar accuracy.
+# Decision API level index 0/1/2 -> scope score 1/2/3.
 _DECISIONS_URL = "https://api.openai.com/v1/decisions"
 _TIMEOUT_S = 30
-# Shared client: keep-alive saves a TLS handshake per message (latency is the point).
+# Shared client: keep-alive saves a TLS handshake per message.
 _CLIENT = httpx.Client(timeout=_TIMEOUT_S)
 _LEVEL_LINE = re.compile(r"^- ([123]) = (.+)$", re.MULTILINE)
 _VALID_SCORES = (1, 2, 3)
 # HTTP statuses the caller can't trigger: these skip, other errors fail.
 _SKIP_STATUSES = (401, 403)
 
-# Fail-path translation of fallback_message (chat call, blocked messages only).
 _FALLBACK_REASONING_EFFORT = "low"
 _FALLBACK_MAX_TOKENS = 1024
 
@@ -198,7 +195,7 @@ class TopicRelevanceLLM(Validator):
                     ],
                 },
             )
-        except httpx.TransportError as e:  # connect errors, timeouts
+        except httpx.TransportError as e:
             return _skip(f"LLM call failed ({type(e).__name__})", str(e))
         except Exception as e:
             return FailResult(error_message=f"LLM call failed: {type(e).__name__}")
@@ -206,8 +203,6 @@ class TopicRelevanceLLM(Validator):
         status = response.status_code
         if status != 200:
             reason = f"LLM call failed (HTTP {status})"
-            # Bad key / no access / OpenAI outage: skip. Rate limits and
-            # input-caused 4xx fail, as with the old chat path (#200).
             if status in _SKIP_STATUSES or status >= 500:
                 return _skip(reason, response.text)
             return FailResult(error_message=f"LLM call failed: HTTP {status}")
@@ -229,8 +224,6 @@ class TopicRelevanceLLM(Validator):
 
         meta: dict = {"scope_score": score}
         if answer.get("confidence") is not None:
-            # Numeric, unlike the chat-era "low|medium|high"
-            # classification_confidence_score, so it gets its own key.
             meta["decision_confidence"] = answer["confidence"]
 
         if score >= self.threshold:
