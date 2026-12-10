@@ -408,7 +408,7 @@ Why the Decision API (December 2026, 7,200 messages: 6 sectors × 6 languages, f
 | Time per message | 1.69 s | 0.19 s | 0.12 s |
 | Cost per 1,000 messages | $0.38 | $0.09 | $0.05 |
 
-JEV scored best, but the Decision API needs no new provider (OpenAI is already used, credits available) and is fast enough to run on every message. 17 / 7,200 answers were `refusal` (hence the skip). These numbers come from the Colab comparison notebook (generic rubric in the question instructions, scope + message in `input`), not this validator's exact prompt layout.
+JEV scored best, but the Decision API needs no new provider (OpenAI is already used, credits available) and is fast enough to run on every message. 17 / 7,200 answers were `refusal` (hence the skip).
 
 Earlier evaluation of the chat-completions path (live run, November 2026):
 
