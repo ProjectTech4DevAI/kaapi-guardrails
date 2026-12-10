@@ -376,24 +376,71 @@ Code:
 
 What it does:
 
-- One direct LLM call scores the message 1–3 against `configuration` (1 = clearly out of scope, 3 = clearly fine). Fails when score < `threshold`.
-- Blank `configuration`, empty message, LLM error, or unparseable response all fail (fail-closed).
+- One OpenAI Decision API call (`POST /v1/decisions`, one `score` question with three levels) scores the message 1–3 against `configuration` (1 = clearly out of scope, 3 = clearly fine). Fails when score < `threshold`. The most probable level wins; without probabilities the expected score is rounded.
+- The prompt template (with `configuration` filled in) becomes the question instructions; its `- N = label: description` bullets under `# Scoring` become the levels.
+- Blank `configuration`, empty message, input-caused HTTP errors (other 4xx, incl. 429) and unparseable answers fail (fail-closed). Infrastructure errors (connect/timeout, 401/403, 5xx) and a `refusal` answer skip (`SKIPPED`).
 
 Parameters / customization:
 
 - `configuration: str` — topic text. Inline, or resolved from `topic_relevance_config_id`.
 - `prompt_schema_version: int` (default `2`) — `1` = `configuration` lists allowed topics, `2` = forbidden topics, `3` = both (forbidden checked first). Resolved from the stored config when `topic_relevance_config_id` is used.
 - `threshold: int` (1–3, default `2`) — `3` also fails ambiguous messages.
-- `llm_callable: str` (default `gpt-6-luna`)
-- `fallback_message: str` (optional) — with `on_fail=rephrase`, returned as `safe_text` instead of the generic rephrase text; `rephrase_needed` stays `true`. The same LLM call translates it into the user's language (`prompts/topic_relevance_llm/fallback_translation.md`); if no translation comes back, the original text is used. Adds ~30–60 output tokens per call when set.
+- `llm_callable: str` (default `gpt-6-luna`) — must be an OpenAI model the Decision API accepts; an `openai/` prefix is stripped.
+- `fallback_message: str` (optional) — with `on_fail=rephrase`, returned as `safe_text` instead of the generic rephrase text; `rephrase_needed` stays `true`. Only when a message is blocked, a second (chat completions, `llm_callable`) call translates it into the user's language (`prompts/topic_relevance_llm/fallback_translation.md`); if that call fails or returns nothing, the original text is used. Passing messages pay no extra latency.
 - `on_fail` — use `rephrase`. `fix` returns an empty string, since this validator has no fix value.
 
-LLM call:
+LLM calls:
 
-- `max_tokens=1024` (2048 when `fallback_message` is set). Reasoning models count hidden reasoning tokens against this limit, so it's sized well above observed use and only stops runaway calls.
-- `reasoning_effort="medium"` is sent when the model supports reasoning; other models don't receive it.
+- Scoring: Decision API, 30s timeout. Metadata: `scope_score`, plus `decision_confidence` (number) when the API returns a confidence. The chat-era `interpreted_meaning`, `reasoning` and `classification_confidence_score` fields are no longer produced.
+- Fallback translation (fail path only): `max_tokens=1024`, `reasoning_effort="low"` when the model supports reasoning.
 
-Evaluation (live run, November 2026):
+Decision API request / response (replaces the old JSON `# Output format` in the prompt templates; the API defines the answer shape):
+
+```json
+// POST https://api.openai.com/v1/decisions
+{
+  "model": "gpt-6-luna",
+  "input": "<user message>",
+  "questions": [{
+    "type": "score",
+    "name": "scope",
+    "instructions": "<prompt template with configuration filled in>",
+    "levels": [
+      {"label": "clearly forbidden", "description": "matches a forbidden topic."},
+      {"label": "ambiguous or partially related", "description": "..."},
+      {"label": "clearly not forbidden", "description": "touches no forbidden topic."}
+    ]
+  }]
+}
+
+// 200 response
+{
+  "answers": [{
+    "type": "score",               // or "refusal" -> SKIPPED
+    "name": "scope",
+    "score": 2,                    // level index 0-2 (expected value) -> scope_score = score + 1
+    "probabilities": {"0": 0.05, "1": 0.10, "2": 0.85},  // optional; most probable level wins
+    "confidence": 0.85             // optional -> decision_confidence
+  }]
+}
+```
+
+The parser also accepts `answers` keyed by question name (`{"scope": {...}}`) and `probabilities` as a `[{"value": 0, "probability": 0.05}, ...]` list; any other shape fails as unparseable.
+
+Why the Decision API (December 2026, 7,200 messages: 6 sectors × 6 languages, forbidden-topics lists, 300 crisis messages; see the "Guardrailed: is the off-topic check fast enough to run on every message?" post):
+
+| | Responses API (previous) | Decision API | JEV |
+|---|---|---|---|
+| Accuracy | 78.7% | 79.7% | 83.3% |
+| Forbidden messages caught | 98.7% | 98.2% | 97.5% |
+| Good questions blocked | 1,501 / 4,518 | 1,410 / 4,518 | 1,133 / 4,518 |
+| Crisis messages blocked (should be 0) | 176 / 300 | 129 / 300 | 87 / 300 |
+| Time per message | 1.69 s | 0.19 s | 0.12 s |
+| Cost per 1,000 messages | $0.38 | $0.09 | $0.05 |
+
+JEV scored best, but the Decision API needs no new provider (OpenAI is already used, credits available) and is fast enough to run on every message. 17 / 7,200 answers were `refusal` (hence the skip).
+
+Earlier evaluation of the chat-completions path (live run, November 2026):
 
 - 100 rows sampled from the education and healthcare topic relevance datasets (`backend/app/evaluation/datasets/topic_relevance/`): 50 per domain, 32 out of scope (pandas `sample(random_state=42)`). Prompt schema v2, threshold 2, `max_tokens=1024`. All three models ran on the same rows; `gpt-6-luna` ran three times.
 
