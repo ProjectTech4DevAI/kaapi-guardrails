@@ -10,7 +10,7 @@ This is the most common complaint. There are a few likely causes:
 
 **1. Threshold too low**
 
-If `nsfw_text` or `pii_remover` has a low threshold, borderline content gets flagged. Try raising the threshold and re-running the specific input.
+If `content_safety` or `pii_remover` has a low threshold, borderline content gets flagged. Try raising the threshold and re-running the specific input.
 
 **2. Overly broad ban list**
 
@@ -54,15 +54,11 @@ Don't use them when:
 
 **1. Put cheap validators first.** Lexical validators (< 10ms) before ML models (100–300ms) before LLM critics (500ms–2s).
 
-**2. Only validate what you need.** Don't run `llamaguard_7b` on every request if most of your traffic is safe. Consider running it only when faster validators pass a borderline score.
+**2. Only validate what you need.** Don't run `llm_critic` on every request if most of your traffic is safe. Consider running it only when faster validators pass a borderline score.
 
 **3. Use the default `gpt-6-luna`** for LLM validators rather than a larger custom model.
 
-**4. Use `"validation_method": "full"` for `nsfw_text`** if per-sentence granularity isn't needed. It's faster than `"sentence"` mode.
-
-**5. GPU acceleration for ML models.** Set `"device": "cuda"` for `nsfw_text` if you have GPU-enabled infrastructure.
-
-**6. Narrow your `entity_types` for `pii_remover`.** Detecting 15 PII types is slower than detecting 3. Only check for types you actually need.
+**4. Narrow your `entity_types` for `pii_remover`.** Detecting 15 PII types is slower than detecting 3. Only check for types you actually need.
 
 ---
 
@@ -79,8 +75,7 @@ However, you can run multiple independent pipelines in parallel at the applicati
 Currently, explicit multilingual support is available for English and Hindi via `uli_slur_match`. For other languages:
 
 - `pii_remover` (Presidio) has some multilingual entity support — check Presidio's documentation for your language
-- `nsfw_text` uses an XLM-R based model that supports 100+ languages
-- `llamaguard_7b` and `llm_critic` work in any language the underlying LLM supports
+- `llm_critic` works in any language the underlying LLM supports
 - `ban_list` matches strings exactly — add terms in any language or script
 
 For a language not covered by `uli_slur_match`, consider building a [custom validator](custom-validators.md) backed by a language-specific moderation API or dataset.

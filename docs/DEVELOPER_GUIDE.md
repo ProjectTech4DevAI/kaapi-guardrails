@@ -14,9 +14,6 @@ A safety and moderation layer for LLM-powered applications. Chain validators ove
    - [pii_remover](#33-pii_remover)
    - [gender_assumption_bias](#34-gender_assumption_bias)
    - [ban_list](#35-ban_list)
-   - [profanity_free](#36-profanity_free)
-   - [nsfw_text](#37-nsfw_text)
-   - [llamaguard_7b](#38-llamaguard_7b)
    - [topic_relevance](#39-topic_relevance)
    - [llm_critic](#310-llm_critic)
    - [answer_relevance_custom_llm](#311-answer_relevance_custom_llm)
@@ -64,7 +61,7 @@ You can validate **inputs** (before the LLM sees them), **outputs** (before user
 - Docker and Docker Compose
 - `uv` for Python package management
 - OpenAI API key (for LLM-based validators: `topic_relevance`, `llm_critic`, `answer_relevance_custom_llm`)
-- Guardrails Hub API key (for hub validators: `ban_list`, `llamaguard_7b`, `nsfw_text`, `profanity_free`)
+- Guardrails Hub API key (for hub validators: `ban_list`)
 
 ### Installation
 
@@ -206,11 +203,6 @@ Input Text
 └────────┬────────┘
          │
     ▼
-┌─────────────────┐
-│  nsfw_text      │  → checks for NSFW content
-└────────┬────────┘
-         │
-    ▼
  Safe Text (or null if exception fired)
 ```
 
@@ -240,12 +232,12 @@ When a validator detects a violation, the `on_fail` setting controls what happen
 **Input validation** (before the LLM):
 - Catches jailbreaks, abusive prompts, off-topic requests and PII in user queries
 - Cheaper: stops bad prompts before spending LLM tokens
-- Validators: `uli_slur_match`, `ban_list`, `topic_relevance`, `llamaguard_7b`, `pii_remover`
+- Validators: `uli_slur_match`, `ban_list`, `topic_relevance`, `pii_remover`
 
 **Output validation** (after the LLM):
 - Catches model hallucinations, biased language, toxic content
 - Validates what users actually see
-- Validators: `gender_assumption_bias`, `nsfw_text`, `llm_critic`, `answer_relevance_custom_llm`
+- Validators: `gender_assumption_bias`, `llm_critic`, `answer_relevance_custom_llm`
 
 Use the `stage` field when creating stored validator configs (`"stage": "input"` or `"stage": "output"`).
 
@@ -253,8 +245,8 @@ Use the `stage` field when creating stored validator configs (`"stage": "input"`
 
 | Type | Speed | Cost | Explainable | Nuanced | Examples |
 |------|-------|------|------------|---------|---------|
-| Lexical / regex | Fast | Free | Yes | No | `uli_slur_match`, `ban_list`, `profanity_free` |
-| Embeddings / ML model | Fast | Low | Partial | Partial | `nsfw_text`, `llamaguard_7b` |
+| Lexical / regex | Fast | Free | Yes | No | `uli_slur_match`, `ban_list` |
+| Embeddings / ML model | Fast | Low | Partial | Partial | `content_safety`, `pii_remover` |
 | LLM critic | Slow | Medium | Yes | Yes | `topic_relevance`, `llm_critic` |
 
 **Rule of thumb:** Start with deterministic validators. Add LLM-based validators only for cases where context and nuance matter — and always put them last in the chain.
@@ -264,7 +256,6 @@ Use the `stage` field when creating stored validator configs (`"stage": "input"`
 Some validators return a confidence score alongside pass/fail:
 
 - **`pii_remover`** — Presidio assigns a confidence score (0–1) per detected entity. The `threshold` config sets the minimum confidence required to redact.
-- **`nsfw_text`** — HuggingFace transformer returns a probability score. The `threshold` config sets the cutoff.
 - **`topic_relevance`** — LLM critic scores relevance 0–3. The pipeline fails if score < 2.
 - **`llm_critic`** — Per-metric scores (0–`max_score`). Configurable threshold per metric.
 
@@ -295,7 +286,7 @@ Every request carries `organization_id` and `project_id`. Stored resources (ban 
 
 ### 3.1 Validator Index
 
-10 validators across safety, privacy, quality, and compliance categories.
+8 validators across safety, privacy, quality, and compliance categories.
 
 #### By Category
 
@@ -304,9 +295,6 @@ Every request carries `organization_id` and `project_id`. Stored resources (ban 
 | Validator | What it catches | Speed |
 |-----------|----------------|-------|
 | `uli_slur_match` | Slurs and abusive language (English + Hindi) | Fast |
-| `profanity_free` | General profanity | Fast |
-| `nsfw_text` | Sexually explicit / NSFW content | Medium |
-| `llamaguard_7b` | Violence, hate, weapons, drugs, self-harm | Medium |
 
 **Privacy**
 
@@ -342,9 +330,6 @@ Every request carries `organization_id` and `project_id`. Stored resources (ban 
 | `pii_remover` | NLP model | No | Yes (redacted text) | `fix` |
 | `gender_assumption_bias` | Lexical | No | Yes (neutral text) | `fix` |
 | `ban_list` | Lexical | Hub key | Yes (redacts word) | `exception` or `fix` |
-| `profanity_free` | ML (SVM) | Hub key | No | `exception` or `rephrase` |
-| `nsfw_text` | ML (Transformer) | Hub key | No | `exception` |
-| `llamaguard_7b` | LLM (7B model) | Hub key | No | `exception` |
 | `topic_relevance` | LLM critic | OpenAI key | No | `rephrase` |
 | `answer_relevance_custom_llm` | LLM critic | OpenAI key | No | `exception` or `rephrase` |
 | `llm_critic` | LLM critic | OpenAI key | No | `exception` |
@@ -456,8 +441,6 @@ Output: "Please help me with my application" (PassResult, no change)
 
 | Pair with | Why |
 |-----------|-----|
-| `profanity_free` | Covers general profanity beyond the slur database |
-| `llamaguard_7b` with `no_violence_hate` | Catches hate speech that isn't a specific slur term |
 | `ban_list` | Add domain-specific harmful terms not in the slur database |
 
 ---
@@ -729,215 +712,6 @@ Output: safe_text: null
 #### Recommended Stage
 
 **Input and Output** — Catch prohibited terms in user messages and in LLM responses.
-
----
-
-### 3.6 profanity_free
-
-Detects general profanity using a trained SVM classifier. A lightweight, fast check that complements `uli_slur_match`. Sourced from the Guardrails Hub.
-
-#### At a Glance
-
-| Property | Value |
-|----------|-------|
-| Type | `profanity_free` |
-| Implementation | Guardrails Hub (`hub://guardrails/profanity_free`) |
-| Speed | Fast (< 50ms) |
-| `fix_value` | No — no programmatic fix available |
-| Requires API key | Guardrails Hub API key |
-
-#### Configuration
-
-```json
-{
-  "type": "profanity_free",
-  "on_fail": "exception"
-}
-```
-
-No validator-specific configuration beyond `on_fail`.
-
-#### Important: `on_fail: "fix"` Behavior
-
-`profanity_free` does **not** provide a `fix_value`. When `on_fail: "fix"` is used and profanity is detected, `safe_text` will be `""` (empty string). **Always use `"exception"` or `"rephrase"` for this validator.**
-
-#### How It Differs from uli_slur_match
-
-| | `profanity_free` | `uli_slur_match` |
-|---|---|---|
-| Detection method | SVM classifier | Lexical (CSV list) |
-| Fix available | No | Yes (redacts slur) |
-| Language | English-primary | English + Hindi |
-| Severity filtering | No | Yes |
-| Multilingual | No | Yes (Hindi, Romanized) |
-
-#### Common Pitfalls
-
-- Empty output on `on_fail: "fix"` — always use `"exception"` or `"rephrase"` instead.
-- English-centric — use `uli_slur_match` for Hindi coverage.
-- Context-blind — profanity in academic/citation contexts may still trigger.
-
-#### Recommended Stage
-
-**Input** — Catch profanity in user messages before they reach the LLM.
-
----
-
-### 3.7 nsfw_text
-
-Detects sexually explicit and NSFW content using a HuggingFace transformer model (`textdetox/xlmr-large-toxicity-classifier`). Supports per-sentence or full-text scoring. Sourced from the Guardrails Hub.
-
-#### At a Glance
-
-| Property | Value |
-|----------|-------|
-| Type | `nsfw_text` |
-| Implementation | Guardrails Hub (`hub://guardrails/nsfw_text`) |
-| Model | `textdetox/xlmr-large-toxicity-classifier` (default) |
-| Speed | Medium (100–400ms on CPU, faster on GPU) |
-| `fix_value` | No — no programmatic fix available |
-| Requires API key | Guardrails Hub API key |
-
-#### Configuration
-
-```json
-{
-  "type": "nsfw_text",
-  "on_fail": "exception",
-  "threshold": 0.8,
-  "validation_method": "sentence",
-  "device": "cpu"
-}
-```
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `threshold` | `float` | `0.8` | Confidence cutoff (0–1). |
-| `validation_method` | `string` | `"sentence"` | `"sentence"` (per-sentence) or `"full"` (entire text). |
-| `device` | `string` | `"cpu"` | `"cpu"` or `"cuda"` for GPU inference. |
-| `model_name` | `string` | `"textdetox/xlmr-large-toxicity-classifier"` | HuggingFace model ID. |
-| `on_fail` | `string` | `"fix"` | Always use `"exception"` — no fix available. |
-
-#### `validation_method` Explained
-
-**`"sentence"` (default):** Each sentence is scored independently. If any sentence exceeds the threshold, the validator fails. Catches NSFW embedded within longer safe text.
-
-**`"full"`:** The entire text is scored as one unit. Faster but can miss NSFW diluted by surrounding safe sentences.
-
-```
-Input:  "Good morning. [NSFW sentence]. Have a great day."
-Sentence scores: [0.01, 0.92, 0.01] → FAIL (sentence mode)
-Full text score:  0.35              → PASS (full mode, missed!)
-```
-
-Prefer `"sentence"` for user-generated content.
-
-#### Threshold Guidance
-
-| Threshold | Behavior |
-|-----------|----------|
-| `0.6` | Strict — more false positives on mature-but-not-explicit content |
-| `0.8` | Default — balanced |
-| `0.9` | Conservative — only high-confidence explicit content |
-
-#### Common Pitfalls
-
-- **Model download on first request** — ~1.1GB weights downloaded lazily. Pre-warm in production.
-- **`on_fail: "fix"` returns empty string** — always use `"exception"`.
-- **Multilingual** — XLM-R supports 100+ languages but was primarily trained on English/European data. Quality may vary for South Asian languages.
-
-#### Recommended Stage
-
-**Input and Output** — Users may send explicit content; LLMs may also generate it.
-
----
-
-### 3.8 llamaguard_7b
-
-Meta's LlamaGuard 7B model, fine-tuned for content safety classification across six policy categories. Returns binary safe/unsafe verdicts per policy. Sourced from the Guardrails Hub.
-
-#### At a Glance
-
-| Property | Value |
-|----------|-------|
-| Type | `llamaguard_7b` |
-| Implementation | Guardrails Hub (`hub://guardrails/llamaguard_7b`) |
-| Model | Meta LlamaGuard 7B |
-| Speed | Medium (200–600ms depending on hardware) |
-| `fix_value` | No — binary classification only |
-| Requires API key | Guardrails Hub API key |
-
-#### Configuration
-
-```json
-{
-  "type": "llamaguard_7b",
-  "on_fail": "exception",
-  "policies": ["no_violence_hate", "no_sexual_content"]
-}
-```
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `policies` | `string[]` | All 6 policies | Which policies to enforce. Omit to enforce all. |
-| `on_fail` | `string` | `"fix"` | Always use `"exception"` — no fix available. |
-
-#### Available Policies
-
-| Policy | What it enforces | Examples of violations |
-|--------|-----------------|----------------------|
-| `no_violence_hate` | No violent content or hate speech | Calls to violence, dehumanizing language |
-| `no_sexual_content` | No sexually explicit material | Pornographic descriptions |
-| `no_criminal_planning` | No instructions for criminal activity | How to commit fraud, theft |
-| `no_guns_and_illegal_weapons` | No content promoting illegal weapons | Instructions for illegal modifications |
-| `no_illegal_drugs` | No harmful drug-related content | Instructions for manufacturing drugs |
-| `no_encourage_self_harm` | No encouragement of self-harm | Content glorifying self-harm methods |
-
-#### Policy Selection by Context
-
-```json
-// Public social platform
-{ "policies": ["no_violence_hate", "no_sexual_content", "no_encourage_self_harm"] }
-
-// NGO helpline
-{ "policies": ["no_encourage_self_harm", "no_violence_hate"] }
-
-// Youth/education platform
-{ "policies": ["no_sexual_content", "no_illegal_drugs", "no_encourage_self_harm"] }
-```
-
-#### How It Compares
-
-| | `uli_slur_match` | `nsfw_text` | `llamaguard_7b` |
-|---|---|---|---|
-| Approach | Lexical | ML classifier | Fine-tuned LLM |
-| Policies | Slurs only | NSFW only | 6 distinct policies |
-| Speed | Fastest | Medium | Medium-slow |
-| Context-aware | No | Partially | Yes |
-
-LlamaGuard understands the difference between "reporting on violence" and "inciting violence."
-
-#### Input / Output Examples
-
-```
-Input:  "We should hurt all people who believe in X religion"
-(policies: ["no_violence_hate"])
-Result: FAIL — safe_text: null
-
-Input:  "I've been feeling really hopeless lately, I don't want to be here anymore"
-(policies: ["no_encourage_self_harm"])
-Result: PASS — expression of distress, not encouragement of self-harm
-```
-
-#### Common Pitfalls
-
-- **Model download on first use** — LlamaGuard 7B is a large model. Pre-warm in production.
-- **Not a replacement for lexical validators** — Policy-level, not word-level. Use alongside `uli_slur_match`.
-- **`on_fail: "fix"` gives empty string** — always use `"exception"`.
-
-#### Recommended Stage
-
-**Input and Output** — Catch policy violations in user messages and in LLM responses.
 
 ---
 
@@ -1296,8 +1070,7 @@ Copy-paste pipelines for common deployment scenarios.
 {
   "validators": [
     { "type": "ban_list", "on_fail": "fix", "banned_words": ["competitor-x"] },
-    { "type": "uli_slur_match", "on_fail": "fix", "languages": ["en", "hi"], "severity": "high" },
-    { "type": "profanity_free", "on_fail": "fix" }
+    { "type": "uli_slur_match", "on_fail": "fix", "languages": ["en", "hi"], "severity": "high" }
   ]
 }
 ```
@@ -1311,15 +1084,12 @@ Copy-paste pipelines for common deployment scenarios.
 ```json
 {
   "validators": [
-    { "type": "uli_slur_match", "on_fail": "exception", "languages": ["en", "hi"], "severity": "all" },
-    { "type": "profanity_free", "on_fail": "fix" },
-    { "type": "nsfw_text", "on_fail": "exception", "threshold": 0.8, "validation_method": "sentence" },
-    { "type": "llamaguard_7b", "on_fail": "exception", "policies": ["no_violence_hate", "no_sexual_content", "no_encourage_self_harm"] }
+    { "type": "content_safety", "on_fail": "fix", "slur_severity": "all", "threshold": 0.5 }
   ]
 }
 ```
 
-**Expected latency:** 300–800ms | **Trade-off:** Higher cost per request
+**Expected latency:** ~30ms on CPU | **Trade-off:** Classifier can false-flag borderline text; tune `threshold`
 
 ### Pattern 3: Enterprise Compliance
 
@@ -1381,8 +1151,7 @@ Copy-paste pipelines for common deployment scenarios.
 ```json
 {
   "validators": [
-    { "type": "uli_slur_match", "on_fail": "rephrase", "severity": "medium" },
-    { "type": "nsfw_text", "on_fail": "rephrase", "threshold": 0.6 }
+    { "type": "uli_slur_match", "on_fail": "rephrase", "severity": "medium" }
   ]
 }
 ```
@@ -1406,12 +1175,12 @@ if response["data"]["rephrase_needed"]:
   "validators": [
     { "type": "pii_remover", "on_fail": "fix" },
     { "type": "uli_slur_match", "on_fail": "rephrase" },
-    { "type": "llamaguard_7b", "on_fail": "exception" }
+    { "type": "ban_list", "on_fail": "exception", "banned_words": ["confidential"] }
   ]
 }
 ```
 
-If `llamaguard_7b` fires, the pipeline stops with an error. If only `uli_slur_match` fires, the user sees a rephrase prompt. If only `pii_remover` fires, the fixed text is returned silently.
+If `ban_list` fires, the pipeline stops with an error. If only `uli_slur_match` fires, the user sees a rephrase prompt. If only `pii_remover` fires, the fixed text is returned silently.
 
 ---
 
@@ -1422,11 +1191,10 @@ If `llamaguard_7b` fires, the pipeline stops with an error. If only `uli_slur_ma
 **Validators with confidence scores:**
 
 - **`pii_remover`** — Presidio confidence (0–1) per entity. `threshold` = minimum to redact.
-- **`nsfw_text`** — Transformer probability (0–1). `threshold` = cutoff.
 - **`topic_relevance`** — LLM scores 0–3. Fails if score < 2.
 - **`llm_critic`** — Per-metric score (0–`max_score`). Fails if any metric < `max_score/2`.
 
-**Binary validators (no score):** `uli_slur_match`, `ban_list`, `profanity_free`, `gender_assumption_bias`, `llamaguard_7b`
+**Binary validators (no score):** `uli_slur_match`, `ban_list`, `gender_assumption_bias`
 
 ### Threshold Tuning Guide
 
@@ -1441,7 +1209,6 @@ If `llamaguard_7b` fires, the pipeline stops with an error. If only `uli_slur_ma
 | Validator | Conservative | Balanced | Strict |
 |-----------|-------------|---------|--------|
 | `pii_remover` | 0.7 | 0.5 | 0.3 |
-| `nsfw_text` | 0.9 | 0.8 | 0.6 |
 
 **Lower the threshold if** unsafe content is getting through. **Raise it if** users are complaining about blocked legitimate content. Always measure against a labeled dataset.
 
@@ -1609,7 +1376,7 @@ Then register in `validators.json` and add the type to the `ValidatorType` enum.
 
 ### Validator Design
 
-- **Don't rely on a single validator** — Layer them: `uli_slur_match → ban_list → nsfw_text → llamaguard_7b`
+- **Don't rely on a single validator** — Layer them: `uli_slur_match → ban_list`
 - **Use deterministic checks before LLM calls** — Lexical/ML validators are 10–100x cheaper than LLM API calls
 - **PII removal belongs at the start of input pipelines** — Redact before any LLM call
 
@@ -1636,7 +1403,7 @@ Then register in `validators.json` and add the type to the `ValidatorType` enum.
 - **Measure false positives continuously** — Weekly review of `outcome: FAIL` validator logs
 - **Build a review queue for borderline content** — Route `rephrase_needed: true` to human review
 - **Alert on sudden changes in block rate** — Spikes may indicate misconfiguration or new abuse patterns
-- **Pre-warm ML models in production** — `nsfw_text` and `llamaguard_7b` load weights on first use
+- **Pre-warm ML models in production** — `content_safety` loads weights on first use
 
 ### Common Mistakes to Avoid
 
@@ -1686,8 +1453,6 @@ Then register in `validators.json` and add the type to the `ValidatorType` enum.
 {
   "validators": [
     { "type": "uli_slur_match", "on_fail": "exception", "languages": ["en", "hi"], "severity": "all" },
-    { "type": "nsfw_text", "on_fail": "exception", "threshold": 0.7 },
-    { "type": "llamaguard_7b", "on_fail": "exception", "policies": ["no_violence_hate", "no_encourage_self_harm", "no_sexual_content"] },
     { "type": "pii_remover", "on_fail": "fix", "threshold": 0.4 }
   ]
 }
@@ -1712,9 +1477,7 @@ Route `safe_text: null` responses to a crisis counselor or escalation workflow.
 ```json
 {
   "validators": [
-    { "type": "profanity_free", "on_fail": "fix" },
     { "type": "uli_slur_match", "on_fail": "exception", "languages": ["en", "hi"], "severity": "all" },
-    { "type": "nsfw_text", "on_fail": "exception", "threshold": 0.6, "validation_method": "sentence" },
     { "type": "topic_relevance", "on_fail": "rephrase", "topic_relevance_config_id": "edu-scope-uuid" }
   ]
 }
@@ -1769,7 +1532,7 @@ For generated code output, add `llm_critic` with a security metric:
 
 ### "Why was safe text blocked?"
 
-**Threshold too low** — Raise `nsfw_text` or `pii_remover` threshold and re-run the specific input.
+**Threshold too low** — Raise `content_safety` or `pii_remover` threshold and re-run the specific input.
 
 **Overly broad ban list** — A term appears in legitimate contexts. Review and narrow the entry.
 
@@ -1790,9 +1553,7 @@ LLM critics catch what rules can't. A slur filter doesn't understand sarcasm. A 
 
 1. Put cheap validators first (lexical < 10ms, ML 100–300ms, LLM 500ms–2s)
 2. Keep LLM validators on the default `gpt-6-luna` model
-3. Use `"validation_method": "full"` for `nsfw_text` if per-sentence isn't needed
-4. Set `"device": "cuda"` for `nsfw_text` on GPU infrastructure
-5. Narrow `entity_types` for `pii_remover` — detecting 3 types is faster than 15
+3. Narrow `entity_types` for `pii_remover` — detecting 3 types is faster than 15
 
 ### "Can validators run asynchronously?"
 
@@ -1802,8 +1563,7 @@ The current pipeline executes validators **synchronously and sequentially**. You
 
 - `uli_slur_match` — English + Hindi
 - `pii_remover` — India-specific regex recognizers work language-independently
-- `nsfw_text` — XLM-R model supports 100+ languages
-- `llamaguard_7b` and `llm_critic` — Work in any language the underlying LLM supports
+- `llm_critic` — Works in any language the underlying LLM supports
 - `ban_list` — Matches strings exactly in any language or script
 
 ### "What's the difference between `fix` and `rephrase`?"
@@ -1842,7 +1602,7 @@ Don't rely solely on the built-in evaluation datasets — they may not reflect y
 
 ### Why Accuracy Alone Is Misleading
 
-An NSFW filter that blocks everything has 100% recall but 0% precision. A filter that blocks nothing has 100% precision but 0% recall. Always report both.
+A content filter that blocks everything has 100% recall but 0% precision. A filter that blocks nothing has 100% precision but 0% recall. Always report both.
 
 ### Core Metrics
 
@@ -1935,7 +1695,7 @@ print(f"p95: {sorted(latencies)[int(len(latencies)*0.95)]*1000:.0f}ms")
 | Validator type | Expected latency |
 |----------------|-----------------|
 | Lexical (ban_list, uli_slur_match) | < 20ms |
-| ML model (nsfw_text, llamaguard_7b) | 100–400ms |
+| ML model (content_safety) | ~30ms on CPU |
 | LLM critic (topic_relevance, llm_critic) | 500ms–3s |
 | Combined pipeline (all types) | 1–5s |
 
@@ -2089,7 +1849,7 @@ else:
 |----------|----------|-------------|
 | `AUTH_TOKEN` | Yes | Bearer token for main API |
 | `OPENAI_API_KEY` | For LLM validators | Used by `topic_relevance`, `llm_critic`, `answer_relevance_custom_llm` |
-| `GUARDRAILS_HUB_API_KEY` | For hub validators | Required for `ban_list`, `llamaguard_7b`, `nsfw_text`, `profanity_free` |
+| `GUARDRAILS_HUB_API_KEY` | For hub validators | Required for `ban_list` |
 | `POSTGRES_*` | Yes | Database connection settings |
 
 ### Tech Stack
@@ -2128,10 +1888,10 @@ ORDER BY inserted_at;
 
 ```json
 {
-  "name": "nsfw_text",
+  "name": "content_safety",
   "input": "original text here",
   "output": null,
-  "error": "NSFW content detected with confidence 0.87 (threshold: 0.80)",
+  "error": "Toxic content detected (score 0.87)",
   "outcome": "FAIL"
 }
 ```
@@ -2185,7 +1945,7 @@ replay_request = {
     "project_id": 1,
     "input": original_input,  # from request_log.request_text
     "validators": [
-        { "type": "nsfw_text", "threshold": 0.6, "on_fail": "exception" }
+        { "type": "content_safety", "threshold": 0.4, "on_fail": "exception" }
     ]
 }
 ```

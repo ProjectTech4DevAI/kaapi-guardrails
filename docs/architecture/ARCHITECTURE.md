@@ -72,10 +72,7 @@ backend/app/
 │           ├── ban_list_safety_validator_config.py
 │           ├── gender_assumption_bias_safety_validator_config.py
 │           ├── topic_relevance_safety_validator_config.py
-│           ├── llm_critic_safety_validator_config.py
-│           ├── llamaguard_7b_safety_validator_config.py
-│           ├── nsfw_text_safety_validator_config.py
-│           └── profanity_free_safety_validator_config.py
+│           └── llm_critic_safety_validator_config.py
 ├── models/
 │   ├── config/
 │   │   ├── validator_config.py    DB model — saved validator presets
@@ -104,7 +101,7 @@ This service uses the [guardrails-ai Python SDK](https://github.com/guardrails-a
 | `OnFailAction` | Enum: `EXCEPTION`, `FIX`, `NOOP`. Controls whether a failure raises, returns a fix value, or is silently noted. |
 | `FailResult.fix_value` | The corrected/redacted string returned when `on_fail=FIX`. |
 | `guard.history` | After `guard.validate()`, stores a `CallStack` with per-validator logs consumed by `add_validator_logs()`. |
-| Guardrails Hub | Pre-built validators (`BanList`, `LLMCritic`, `LlamaGuard7B`, `NSFWText`, `ProfanityFree`) installed from `hub://guardrails/<name>`. |
+| Guardrails Hub | Pre-built validators (`BanList`, `LLMCritic`) installed from `hub://guardrails/<name>`. |
 
 ### Guard assembly
 
@@ -129,15 +126,12 @@ Each request carries a list of `ValidatorConfigItem` objects (a Pydantic discrim
 | **PII Remover** | `pii_remover` | Local (custom) | Uses Microsoft Presidio (`presidio_analyzer` + `presidio_anonymizer`) with a HuggingFace NER recognizer (`neuronsbyisshu/indicbert-hi-ner-naamapadam`, IndicBERTv2 fine-tuned on Naamapadam) and spaCy `en_core_web_sm` for tokenization. Detects and redacts 15 entity types including India-specific identifiers (Aadhaar, PAN, Passport, Vehicle Registration, Voter ID). Replaces entities with labelled placeholders, e.g. `[REDACTED_PERSON_1]`. |
 | **Ban List** | `ban_list` | Hub (`guardrails/ban_list`) | Blocks exact words from a caller-supplied list or a stored `BanList` DB record (referenced by UUID). Words are fetched from the database in `_resolve_validator_configs()` before the guard runs. |
 | **Topic Relevance** | `topic_relevance` | Local (custom) | Wraps the Hub's `LLMCritic` validator. Given a freeform topic-scope description (stored as a `TopicRelevance` DB record or supplied inline), constructs a scoring prompt and calls an LLM (default: `gpt-6-luna`) via LiteLLM. Scores 1–3; score ≤ 1 is a fail. Supports versioned prompt templates (`v1.md`–`v3.md`). |
-| **Profanity Free** | `profanity_free` | Hub (`guardrails/profanity_free`) | Detects general profanity in text. |
 
 ### Output guardrails (applied to the LLM's reply before it is sent to the user)
 
 | Validator | Type key | Source | Description |
 |---|---|---|---|
 | **Gender Assumption Bias** | `gender_assumption_bias` | Local (custom) | Detects gender-stereotyping words loaded from a CSV (columns: `word`, `neutral-term`, `type`). Supports domain-specific categories: `generic`, `healthcare`, `education`, or `all`. Replaces biased words with their neutral counterparts as the fix value. |
-| **NSFW Text** | `nsfw_text` | Hub (`guardrails/nsfw_text`) | ML-based NSFW/toxicity classification using `textdetox/xlmr-large-toxicity-classifier` (XLM-RoBERTa large, runs on CPU). Configurable threshold (default 0.8) and validation method (`sentence`). |
-| **LlamaGuard 7B** | `llamaguard_7b` | Hub (`guardrails/llamaguard_7b`) | Meta's LlamaGuard safety model. Checks against named policies: `no_violence_hate` (O1), `no_sexual_content` (O2), `no_criminal_planning` (O3), `no_guns_and_illegal_weapons` (O4), `no_illegal_drugs` (O5), `no_encourage_self_harm` (O6). Requires a Hugging Face token (`HF_TOKEN`). |
 | **LLM Critic** | `llm_critic` | Hub (`guardrails/llm_critic`) | General-purpose LLM-as-judge. Evaluates output against caller-defined metrics (name → description + threshold). Used standalone for custom quality checks. Requires `OPENAI_API_KEY`. |
 
 > The `stage` field (`input` / `output`) on stored `ValidatorConfig` records is metadata for the caller's orchestration layer. The guardrails service itself applies every validator in `validators` to the single `input` string passed in the request; the caller is responsible for calling the service at the right point in the LLM pipeline.

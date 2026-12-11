@@ -44,7 +44,7 @@ backend/app/evaluation/
 ├── topic_relevance/
 │   └── run.py                             # Topic relevance evaluation script
 └── toxicity/
-    └── run.py                             # Toxicity evaluation script (LlamaGuard7B, NSFWText, ProfanityFree, LexicalSlur)
+    └── run.py                             # Toxicity evaluation script (LexicalSlur)
 ```
 
 ## Prerequisites
@@ -58,19 +58,13 @@ source .venv/bin/activate
 
 ### Install Guardrails Hub validators
 
-If running for the first time, install the hub-sourced validators (ban list, llm critic, llamaguard 7b, profanity free) using:
+If running for the first time, install the hub-sourced validators (ban list, llm critic) using:
 
 ```bash
 GUARDRAILS_HUB_API_KEY=<your-key> bash scripts/install_guardrails_from_hub.sh
 ```
 
 The script reads `backend/app/core/validators/validators.json` to determine which validators to install.
-
-**Remote inferencing is enabled by default.** Some hub validators (specifically `llamaguard_7b`) do not run locally — instead, they send the text to a hosted model on the Guardrails Hub, which performs the inference and returns a classification result. This requires a valid `GUARDRAILS_HUB_API_KEY` and an active internet connection at validation time.
-
-```bash
-GUARDRAILS_HUB_API_KEY=<your-key> ENABLE_REMOTE_INFERENCING=true bash scripts/install_guardrails_from_hub.sh
-```
 
 If `GUARDRAILS_HUB_API_KEY` is not set, hub validator installs are skipped — only local validators will be available.
 
@@ -238,7 +232,7 @@ python3 app/evaluation/topic_relevance/run.py --backend topic_relevance_llm
 
 ---
 
-### Toxicity (`llamaguard_7b`, `nsfw_text`, `profanity_free`, `lexical_slur`)
+### Toxicity (`lexical_slur`)
 
 **Script:** `app/evaluation/toxicity/run.py`
 
@@ -261,23 +255,15 @@ Each row is tagged with `dataset` = its source name. To add or refresh a source,
 
 > HASOC (Hate Speech and Offensive Content) is a multilingual benchmark (mainly Hindi, English, and code-mixed text) for detecting hate speech, offensive language, and abusive content in social media.
 
-**What it does:** Runs four validators — `LlamaGuard7B`, `NSFWText`, `ProfanityFree`, and `LexicalSlur` — against the combined dataset. For each validator, a binary prediction is recorded (`1` if `FailResult`, `0` otherwise) and compared against the ground truth label to compute classification metrics, further broken down per original `dataset` source (`source_metrics`). A `combined_pred` column (logical OR across whichever validators ran, computed from their already-produced `*_pred` columns without re-running anything) is also recorded, with its own `combined` entry (and `source_metrics` breakdown) in the metrics JSON — useful for seeing each validator's standalone effectiveness alongside what running them together would catch, both overall and per source.
+**What it does:** Runs the `LexicalSlur` validator against the combined dataset. A binary prediction is recorded (`1` if `FailResult`, `0` otherwise) and compared against the ground truth label to compute classification metrics, further broken down per original `dataset` source (`source_metrics`). A `combined_pred` column (logical OR across whichever validators ran) and a matching `combined` entry in the metrics JSON are also written; with only `lexical_slur` available, they equal its own prediction.
 
 `LexicalSlur` (`uli_slur_match`) is evaluated here rather than in its own script — this eval covers it over a superset of the rows its standalone eval used, so to reproduce that older run exactly, use `--validators lexical_slur --sources lexical`.
-
-Use `--validators` to run only a subset of validators instead of all four:
-
-```bash
-python3 app/evaluation/toxicity/run.py --validators lexical_slur profanity_free
-```
 
 Use `--sources` to run only rows from a subset of original sources instead of all three:
 
 ```bash
 python3 app/evaluation/toxicity/run.py --sources hasoc lexical
 ```
-
-The two flags can be combined. `--validators` is useful for skipping `llamaguard_7b` or `nsfw_text` when only exercising `lexical_slur`/`profanity_free` locally.
 
 **Output:**
 
@@ -293,8 +279,6 @@ outputs/toxicity/metrics.json
 ```bash
 python3 app/evaluation/toxicity/run.py
 ```
-
-> **Note:** `llamaguard_7b` is not yet migrated off the sunset Guardrails Hub install path (see `backend/app/core/validators/README.md`) — running it will currently fail regardless of credentials. Use `--validators` to exclude it until that migration lands. `NSFWText` downloads the `textdetox/xlmr-large-toxicity-classifier` model on first run.
 
 ---
 

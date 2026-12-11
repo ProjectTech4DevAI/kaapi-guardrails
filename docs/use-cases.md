@@ -72,20 +72,6 @@ Recommended validator pipelines for specific deployment scenarios.
       "severity": "all"
     },
     {
-      "type": "nsfw_text",
-      "on_fail": "exception",
-      "threshold": 0.7
-    },
-    {
-      "type": "llamaguard_7b",
-      "on_fail": "exception",
-      "policies": [
-        "no_violence_hate",
-        "no_encourage_self_harm",
-        "no_sexual_content"
-      ]
-    },
-    {
       "type": "pii_remover",
       "on_fail": "fix",
       "threshold": 0.4
@@ -108,20 +94,10 @@ Recommended validator pipelines for specific deployment scenarios.
 {
   "validators": [
     {
-      "type": "profanity_free",
-      "on_fail": "fix"
-    },
-    {
       "type": "uli_slur_match",
       "on_fail": "exception",
       "languages": ["en", "hi"],
       "severity": "all"
-    },
-    {
-      "type": "nsfw_text",
-      "on_fail": "exception",
-      "threshold": 0.6,
-      "validation_method": "sentence"
     },
     {
       "type": "topic_relevance",

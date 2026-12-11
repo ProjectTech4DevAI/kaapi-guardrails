@@ -23,20 +23,11 @@ from app.core.validators.config.gender_assumption_bias_safety_validator_config i
 from app.core.validators.config.lexical_slur_safety_validator_config import (
     LexicalSlurSafetyValidatorConfig,
 )
-from app.core.validators.config.llamaguard_7b_safety_validator_config import (
-    LlamaGuard7BSafetyValidatorConfig,
-)
 from app.core.validators.config.llm_critic_safety_validator_config import (
     LLMCriticSafetyValidatorConfig,
 )
-from app.core.validators.config.nsfw_text_safety_validator_config import (
-    NSFWTextSafetyValidatorConfig,
-)
 from app.core.validators.config.pii_remover_safety_validator_config import (
     PIIRemoverSafetyValidatorConfig,
-)
-from app.core.validators.config.profanity_free_safety_validator_config import (
-    ProfanityFreeSafetyValidatorConfig,
 )
 from app.core.validators.config.topic_relevance_llm_safety_validator_config import (
     TopicRelevanceLLMSafetyValidatorConfig,
@@ -54,9 +45,6 @@ ValidatorConfigItem = Annotated[
         LexicalSlurSafetyValidatorConfig,
         LLMCriticSafetyValidatorConfig,
         PIIRemoverSafetyValidatorConfig,
-        LlamaGuard7BSafetyValidatorConfig,
-        NSFWTextSafetyValidatorConfig,
-        ProfanityFreeSafetyValidatorConfig,
         TopicRelevanceSafetyValidatorConfig,
         TopicRelevanceLLMSafetyValidatorConfig,
     ],

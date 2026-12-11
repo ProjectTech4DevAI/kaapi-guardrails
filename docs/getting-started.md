@@ -34,7 +34,7 @@ You can validate **inputs** (before the LLM sees them), **outputs** (before user
 - Docker and Docker Compose
 - `uv` for Python package management
 - OpenAI API key (for LLM-based validators: `topic_relevance`, `llm_critic`)
-- Guardrails Hub API key (for hub validators: `ban_list`, `llamaguard_7b`, `nsfw_text`, `profanity_free`)
+- Guardrails Hub API key (for hub validators: `ban_list`)
 
 ---
 
@@ -160,5 +160,5 @@ The text first has PII redacted, then is checked for slurs. Both fixes are appli
 ## Next Steps
 
 - [Core Concepts](core-concepts.md) — understand how the pipeline works
-- [All Validators](validators.md) — explore all 9 validators and their options
+- [All Validators](validators.md) — explore all 8 validators and their options
 - [Pipeline Design Patterns](pipeline-patterns.md) — copy-paste pipelines for common scenarios

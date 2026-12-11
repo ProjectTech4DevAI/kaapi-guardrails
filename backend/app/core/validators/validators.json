@@ -36,21 +36,6 @@
             "source": "local"
         },
         {
-            "type": "llamaguard_7b",
-            "version": "0.1.0",
-            "source": "hub://guardrails/llamaguard_7b"
-        },
-        {
-            "type": "profanity_free",
-            "version": "0.1.0",
-            "source": "pypi://guardrails-ai-profanity-free"
-        },
-        {
-            "type": "nsfw_text",
-            "version": "0.1.0",
-            "source": "pypi://guardrails-ai-nsfw-text"
-        },
-        {
             "type": "answer_relevance_custom_llm",
             "version": "0.1.0",
             "source": "local"

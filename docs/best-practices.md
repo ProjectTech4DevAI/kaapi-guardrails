@@ -11,7 +11,7 @@ Opinionated guidance from real deployments.
 No single validator catches everything. A slur filter won't catch NSFW image-described content. A PII remover won't catch jailbreaks. Layer them.
 
 ```
-uli_slur_match  →  ban_list  →  nsfw_text  →  llamaguard_7b
+uli_slur_match  →  ban_list
 ```
 
 ### Use deterministic checks before LLM calls
@@ -111,7 +111,7 @@ if block_rate > 0.1:  # > 10% of requests being blocked
 
 ### Pre-warm ML models in production
 
-`nsfw_text` and `llamaguard_7b` load ML model weights on first use. In production, warm them up at startup to avoid slow first requests.
+`content_safety` loads ML model weights on first use. In production, warm them up at startup to avoid slow first requests.
 
 ---
 

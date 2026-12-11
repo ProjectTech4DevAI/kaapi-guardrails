@@ -6,7 +6,7 @@ How to measure whether your validators are actually working.
 
 ## Why Accuracy Alone Is Misleading
 
-An NSFW filter that blocks everything has 100% recall but 0% precision. A filter that blocks nothing has 100% precision but 0% recall. Neither is useful.
+A content filter that blocks everything has 100% recall but 0% precision. A filter that blocks nothing has 100% precision but 0% recall. Neither is useful.
 
 Safety systems live or die by the balance between:
 - **Precision** — of things blocked, how many were actually unsafe
@@ -178,7 +178,7 @@ print(f"p99:  {sorted(latencies)[int(len(latencies)*0.99)]*1000:.0f}ms")
 | Validator type | Expected latency |
 |----------------|-----------------|
 | Lexical (ban_list, uli_slur_match) | < 20ms |
-| ML model (nsfw_text, llamaguard_7b) | 100–400ms |
+| ML model (content_safety) | ~30ms on CPU |
 | LLM critic (topic_relevance, llm_critic) | 500ms–3s |
 | Combined pipeline (all types) | 1–5s |
 
