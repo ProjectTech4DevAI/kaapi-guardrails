@@ -2,7 +2,7 @@
 
 llamaguard_7b, profanity_free and nsfw_text were removed from ValidatorType;
 leftover rows would fail enum parsing when configs are listed. The ORM stores
-the enum member name (e.g. ProfanityFree), so match names as well as values.
+the enum member name (e.g. ProfanityFree), not the value.
 
 Revision ID: 013
 Revises: 012
@@ -22,8 +22,7 @@ depends_on = None
 def upgrade() -> None:
     op.execute(
         "DELETE FROM validator_config "
-        "WHERE type IN ('LlamaGuard7B', 'ProfanityFree', 'NSFWText', "
-        "'llamaguard_7b', 'profanity_free', 'nsfw_text')"
+        "WHERE type IN ('LlamaGuard7B', 'ProfanityFree', 'NSFWText')"
     )
 
 
