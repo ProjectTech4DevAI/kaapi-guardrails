@@ -103,8 +103,7 @@ Endpoint:
 Optional filters:
 - `ids=<uuid>&ids=<uuid>`
 - `stage=input|output`
-- `type=uli_slur_match|pii_remover|gender_assumption_bias|ban_list|llm_critic|topic_relevance|llamaguard_7b|profanity_free|nsfw_text`
-- `type=uli_slur_match|pii_remover|gender_assumption_bias|ban_list|llm_critic|topic_relevance|llamaguard_7b|profanity_free`
+- `type=uli_slur_match|pii_remover|gender_assumption_bias|ban_list|llm_critic|topic_relevance`
 
 Example:
 
@@ -279,7 +278,9 @@ Toxicity with a fallback message (`content_safety` = slur list + multilingual to
 
 A message whose only problem is a listed slur is redacted instead (`Woh ladki randi hai` → `woh ladki [REDACTED_SLUR] hai` with `on_fail=fix`). See `docs/validators/content-safety.md`.
 
-When a validator with `on_fail=fix` has no programmatic fix (e.g. `profanity_free`), `safe_text` will be `""` and `metadata` will explain why:
+If `topic_relevance_llm` cannot reach its LLM (e.g. an expired OpenAI key), it is skipped instead of flagging the message: its `outcome` is `SKIPPED`, `error` names the cause (`"Validator skipped: LLM call failed (HTTP 401)"`), the text passes through unchanged and the remaining validators still run. Only infrastructure errors skip (HTTP 401/403, connection/timeout, OpenAI 5xx), plus a Decision API `refusal` answer; other 4xx errors (including rate limits, 429) still fail the check, as does an answer that can't be parsed.
+
+When a validator with `on_fail=fix` has no programmatic fix (e.g. `topic_relevance`), `safe_text` will be `""` and `metadata` will explain why:
 
 ```json
 {
@@ -291,7 +292,7 @@ When a validator with `on_fail=fix` has no programmatic fix (e.g. `profanity_fre
   },
   "error": null,
   "metadata": {
-    "reason": "Empty string has been returned since the validation failed for: profanity_free"
+    "reason": "Empty string has been returned since the validation failed for: topic_relevance"
   }
 }
 ```
@@ -551,9 +552,6 @@ From `validators.json`:
 - `ban_list`
 - `llm_critic`
 - `topic_relevance`
-- `llamaguard_7b`
-- `profanity_free`
-- `nsfw_text`
 - `answer_relevance_custom_llm`
 - `content_safety`
 

@@ -20,7 +20,7 @@ from app.api.routes.guardrails import _normalize_llm_critic_error
 _SAMPLE_TOPIC_CONFIG = dict(
     type="topic_relevance",
     configuration="Only answer about cooking.",
-    llm_callable="gpt-5.6-sol",
+    llm_callable="gpt-6-luna",
 )
 
 _TOPIC_RELEVANCE_SETTINGS_PATH = (
@@ -70,7 +70,7 @@ def test_topic_relevance_blank_config_returns_fail_result():
 _SAMPLE_LLM_TOPIC_CONFIG = dict(
     type="topic_relevance_llm",
     configuration="Only answer about cooking.",
-    llm_callable="gpt-5.6-sol",
+    llm_callable="gpt-6-luna",
 )
 
 _TOPIC_RELEVANCE_LLM_SETTINGS_PATH = (
@@ -146,7 +146,7 @@ _SAMPLE_CONFIG = dict(
         "quality": {"description": "Is the response high quality?", "threshold": 2}
     },
     max_score=3,
-    llm_callable="gpt-5.6-sol",
+    llm_callable="gpt-6-luna",
 )
 
 
@@ -273,7 +273,7 @@ def test_answer_relevance_build_passes_inline_prompt_template():
 
 def test_answer_relevance_build_passes_llm_callable():
     config = AnswerRelevanceCustomLLMSafetyValidatorConfig(
-        **{**_SAMPLE_ANSWER_RELEVANCE_CONFIG, "llm_callable": "openai/gpt-5.6-sol"}
+        **{**_SAMPLE_ANSWER_RELEVANCE_CONFIG, "llm_callable": "openai/gpt-6-luna"}
     )
 
     with patch(_ANSWER_RELEVANCE_SETTINGS_PATH) as mock_settings, patch(
@@ -284,4 +284,18 @@ def test_answer_relevance_build_passes_llm_callable():
         config.build()
 
     _, kwargs = mock_validator.call_args
-    assert kwargs["llm_callable"] == "openai/gpt-5.6-sol"
+    assert kwargs["llm_callable"] == "openai/gpt-6-luna"
+
+
+def test_traced_completion_maps_params_for_gpt6():
+    from app.core.validators.llm_utils import traced_completion
+
+    with patch("app.core.validators.llm_utils.completion") as mock_completion:
+        traced_completion(
+            model="gpt-6-luna", messages=[], max_tokens=512, reasoning_effort="medium"
+        )
+
+    kwargs = mock_completion.call_args.kwargs
+    assert "max_tokens" not in kwargs
+    assert kwargs["max_completion_tokens"] == 512
+    assert kwargs["allowed_openai_params"] == ["reasoning_effort"]

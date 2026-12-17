@@ -14,12 +14,17 @@ def traced_completion(**kwargs):
     to expose in traces. Validators import this (aliased as ``completion``)
     so there's one place that decision lives.
     """
+    if "max_tokens" in kwargs:
+        kwargs["max_completion_tokens"] = kwargs.pop("max_tokens")
+    if "reasoning_effort" in kwargs:
+        kwargs.setdefault("allowed_openai_params", ["reasoning_effort"])
     return completion(**kwargs)
 
 
 # Models known to support JSON-object response_format that litellm may not list yet.
 _KNOWN_JSON_CAPABLE_MODELS = frozenset(
     {
+        "gpt-6-luna",
         "gpt-5.6-sol",
         "gpt-5-mini",
         "gpt-5.4-mini",

@@ -30,8 +30,6 @@ DEFAULT_PROMPT_TEMPLATE = (
     "Answer only YES or NO."
 )
 
-# Room for a one-word YES/NO plus the hidden reasoning tokens that reasoning
-# models (e.g. gpt-5.6-sol) count against the same completion budget.
 _MAX_TOKENS = 512
 _REASONING_EFFORT = "medium"
 

@@ -37,8 +37,8 @@ class Settings(BaseSettings):
     GUARDRAILS_HUB_API_KEY: str | None = None
     CORE_DIR: ClassVar[Path] = Path(__file__).resolve().parent
     OPENAI_API_KEY: str | None = None
-    ANSWER_RELEVANCE_LLM_MODEL: str = "gpt-5.6-sol"
-    DEFAULT_LLM_CALLABLE: str = "gpt-5.6-sol"
+    ANSWER_RELEVANCE_LLM_MODEL: str = "gpt-6-luna"
+    DEFAULT_LLM_CALLABLE: str = "gpt-6-luna"
     TOPIC_RELEVANCE_LLM_THRESHOLD: int = 2
 
     SLUR_LIST_FILENAME: ClassVar[str] = "curated_slurlist_hi_en.csv"
