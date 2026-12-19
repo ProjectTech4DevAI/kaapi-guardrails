@@ -2,4 +2,4 @@
 set -euo pipefail
 
 echo "Starting FastAPI server..."
-exec fastapi run --workers 4 app/main.py
+exec fastapi run --workers 2 app/main.py
