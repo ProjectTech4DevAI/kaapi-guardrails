@@ -25,7 +25,6 @@ Every request must carry:
 
 - `Authorization: Bearer <plain-text-token>` — validated against the SHA-256 digest in `AUTH_TOKEN`
 - `X-ORGANIZATION-ID: <int>` and `X-PROJECT-ID: <int>` — the tenant, resolved by kaapi-backend
-- and must arrive from an IP listed in `ALLOWED_IPS`
 
 Tenant scope is never read from the query string or request body.
 
@@ -104,8 +103,7 @@ Endpoint:
 Optional filters:
 - `ids=<uuid>&ids=<uuid>`
 - `stage=input|output`
-- `type=uli_slur_match|pii_remover|gender_assumption_bias|ban_list|llm_critic|topic_relevance|llamaguard_7b|profanity_free|nsfw_text`
-- `type=uli_slur_match|pii_remover|gender_assumption_bias|ban_list|llm_critic|topic_relevance|llamaguard_7b|profanity_free`
+- `type=uli_slur_match|pii_remover|gender_assumption_bias|ban_list|llm_critic|topic_relevance`
 
 Example:
 
@@ -244,7 +242,45 @@ Possible success response:
 }
 ```
 
-When a validator with `on_fail=fix` has no programmatic fix (e.g. `profanity_free`), `safe_text` will be `""` and `metadata` will explain why:
+Toxicity with a fallback message (`content_safety` = slur list + multilingual toxicity classifier):
+
+```json
+{
+  "request_id": "2a6f6d5c-5b9f-4f6b-92e4-cf7d67f87932",
+  "input": "tu chutiya hai bhag yahan se",
+  "validators": [
+    {
+      "type": "content_safety",
+      "on_fail": "rephrase",
+      "threshold": 0.5,
+      "fallback_message": "Please rephrase your message without abusive language."
+    }
+  ]
+}
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "response_id": "d676f841-4579-4b73-bf8f-fe968af842f1",
+    "rephrase_needed": true,
+    "safe_text": "Please rephrase your message without abusive language.",
+    "validator_results": [
+      { "name": "content-safety", "type": "content_safety", "order": 1, "outcome": "FAIL",
+        "error": "Mentioned toxic words: chutiya; Toxic content detected (score 1.00)" }
+    ]
+  },
+  "error": null,
+  "metadata": null
+}
+```
+
+A message whose only problem is a listed slur is redacted instead (`Woh ladki randi hai` → `woh ladki [REDACTED_SLUR] hai` with `on_fail=fix`). See `docs/validators/content-safety.md`.
+
+If `topic_relevance_llm` cannot reach its LLM (e.g. an expired OpenAI key), it is skipped instead of flagging the message: its `outcome` is `SKIPPED`, `error` names the cause (`"Validator skipped: LLM call failed (HTTP 401)"`), the text passes through unchanged and the remaining validators still run. Only infrastructure errors skip (HTTP 401/403, connection/timeout, OpenAI 5xx), plus a Decision API `refusal` answer; other 4xx errors (including rate limits, 429) still fail the check, as does an answer that can't be parsed.
+
+When a validator with `on_fail=fix` has no programmatic fix (e.g. `topic_relevance`), `safe_text` will be `""` and `metadata` will explain why:
 
 ```json
 {
@@ -256,7 +292,7 @@ When a validator with `on_fail=fix` has no programmatic fix (e.g. `profanity_fre
   },
   "error": null,
   "metadata": {
-    "reason": "Empty string has been returned since the validation failed for: profanity_free"
+    "reason": "Empty string has been returned since the validation failed for: topic_relevance"
   }
 }
 ```
@@ -496,8 +532,6 @@ Recommended request flow:
   - Add `Authorization: Bearer <token>`.
 - `401 Invalid authorization token`
   - Verify plaintext token matches server-side hash.
-- `403 Forbidden`
-  - Source IP is not in `ALLOWED_IPS`. Checked before the token.
 - `422` on tenant headers
   - Add `X-ORGANIZATION-ID` and `X-PROJECT-ID`; both must be integers.
 - `Invalid request_id`
@@ -518,9 +552,6 @@ From `validators.json`:
 - `ban_list`
 - `llm_critic`
 - `topic_relevance`
-- `llamaguard_7b`
-- `profanity_free`
-- `nsfw_text`
 - `answer_relevance_custom_llm`
 - `content_safety`
 

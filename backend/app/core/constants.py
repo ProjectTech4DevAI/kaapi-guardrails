@@ -6,6 +6,7 @@ LABEL = "label"
 SCORE = "score"
 
 REPHRASE_ON_FAIL_PREFIX = "Please rephrase the query without unsafe content."
+CONTENT_SAFETY_DEFAULT_FALLBACK_MESSAGE = REPHRASE_ON_FAIL_PREFIX
 LLM_CRITIC_ERROR_MESSAGE = "The query did not meet the required quality criteria."
 LLM_CRITIC_REPHRASE_MESSAGE = (
     f"{LLM_CRITIC_ERROR_MESSAGE} Please rephrase without unsafe content."
@@ -14,6 +15,8 @@ LLM_CRITIC_REPHRASE_MESSAGE = (
 # Topic relevance validators (shared by the LLMCritic- and litellm-backed variants)
 EMPTY_MESSAGE_ERROR = "Empty message."
 TOPIC_OUT_OF_SCOPE_ERROR = "Input is outside the allowed topic scope."
+# PassResult metadata key the route maps to outcome SKIPPED.
+SKIPPED_METADATA_KEY = "skipped"
 
 # Answer relevance (custom LLM judge) validator. The *_TEMPLATE entries are
 # format strings; call .format(...) with the named field before use.

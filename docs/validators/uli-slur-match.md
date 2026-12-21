@@ -122,6 +122,4 @@ The regex uses `(?<!\w)..(?!\w)` boundaries. A slur embedded inside a longer wor
 
 | Pair with | Why |
 |-----------|-----|
-| `profanity_free` | Covers general profanity beyond the slur database |
-| `llamaguard_7b` with `no_violence_hate` | Catches hate speech that isn't a specific slur term |
 | `ban_list` | Add domain-specific harmful terms not in the slur database |

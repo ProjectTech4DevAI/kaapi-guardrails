@@ -103,6 +103,57 @@ def test_validate_with_guard_translated_fallback_sets_rephrase_needed():
     assert response.data.rephrase_needed is True
 
 
+@pytest.mark.parametrize(
+    ("error", "safe_text", "expected"),
+    [
+        (
+            "Toxic content detected (score 0.94)",
+            "Please rephrase your message without abusive language.",
+            True,
+        ),
+        ("Mentioned toxic words: randi", "woh ladki [REDACTED_SLUR] hai", False),
+    ],
+    ids=["toxic_hit_returns_fallback_directly", "slur_only_forwards_redacted_text"],
+)
+def test_validate_with_guard_content_safety_fix_rephrase_needed(
+    error, safe_text, expected
+):
+    class MockGuard:
+        def validate(self, data):
+            return MockResult(validated_output=safe_text)
+
+    payload = GuardrailRequest(
+        request_id=str(uuid4()),
+        input="some input",
+        validators=[{"type": "content_safety", "on_fail": "fix"}],
+    )
+    failed = ValidatorResult(
+        name="content-safety",
+        type="content_safety",
+        order=1,
+        outcome="FAIL",
+        error=error,
+    )
+    with (
+        patch("app.api.routes.guardrails.build_guard", return_value=MockGuard()),
+        patch(
+            "app.api.routes.guardrails._summarize_validator_results",
+            return_value=[failed],
+        ),
+    ):
+        response = _validate_with_guard(
+            payload=payload,
+            data=payload.input,
+            request_log_crud=mock_request_log_crud,
+            request_log_id=mock_request_log_id,
+            validator_log_crud=mock_validator_log_crud,
+            auth=mock_auth,
+        )
+
+    assert response.data.rephrase_needed is expected
+    assert response.data.safe_text == safe_text
+
+
 def test_validate_with_guard_validation_error():
     class MockGuard:
         def validate(self, data):
@@ -485,15 +536,15 @@ def _build_mock_guard_with_fail_result(validator_name: str, error_message: str):
     return MockGuard()
 
 
-def test_nsfw_error_message_redacts_input():
-    """Case 2: when the failing validator is nsfw_text, the original input should
+def test_slur_match_error_message_redacts_input():
+    """Case 2: when the failing validator is uli_slur_match, the original input should
     be stripped from the error response."""
     unsafe_input = "this is some unsafe content"
-    error_msg = f"The following sentences in your response were found to be NSFW:\n\n- {unsafe_input}"
+    error_msg = f"Mentioned toxic words:\n\n- {unsafe_input}"
 
     with patch(
         "app.api.routes.guardrails.build_guard",
-        return_value=_build_mock_guard_with_fail_result("nsfw_text", error_msg),
+        return_value=_build_mock_guard_with_fail_result("uli_slur_match", error_msg),
     ), patch("app.api.routes.guardrails.add_validator_logs"):
         response = _validate_with_guard(
             payload=_build_payload(unsafe_input),
@@ -510,7 +561,7 @@ def test_nsfw_error_message_redacts_input():
 
 def test_all_validators_redact_input_from_error_message():
     """Case 2: input text should be stripped from the error message for any validator,
-    not just nsfw_text (everything after the first colon is dropped)."""
+    not just uli_slur_match (everything after the first colon is dropped)."""
     input_text = "some input text"
     error_msg = f"Found banned word in: {input_text}"
 
@@ -531,32 +582,8 @@ def test_all_validators_redact_input_from_error_message():
     assert input_text not in response.error
 
 
-def test_profanity_free_error_message_redacts_input():
-    """Case 2: when the failing validator is profanity_free, the original input
-    should be stripped from the error response (everything after the first colon is dropped).
-    """
-    unsafe_input = "this contains profane words"
-    error_msg = f"Profanity detected in: {unsafe_input}"
-
-    with patch(
-        "app.api.routes.guardrails.build_guard",
-        return_value=_build_mock_guard_with_fail_result("profanity_free", error_msg),
-    ), patch("app.api.routes.guardrails.add_validator_logs"):
-        response = _validate_with_guard(
-            payload=_build_payload(unsafe_input),
-            data=unsafe_input,
-            request_log_crud=mock_request_log_crud,
-            request_log_id=mock_request_log_id,
-            validator_log_crud=mock_validator_log_crud,
-            auth=mock_auth,
-        )
-
-    assert response.success is False
-    assert unsafe_input not in response.error
-
-
-def test_nsfw_exception_redacts_input():
-    """Case 3: when an nsfw_text exception message contains the input, the original
+def test_validator_exception_redacts_input():
+    """Case 3: when a validator exception message contains the input, the original
     input should be stripped from the error response (everything after the first colon is dropped).
     """
     unsafe_input = "this is some unsafe content"
@@ -564,32 +591,7 @@ def test_nsfw_exception_redacts_input():
     with patch(
         "app.api.routes.guardrails.build_guard",
         side_effect=Exception(
-            f"Validation failed for field with errors: The following sentences in your response were found to be NSFW:\n\n- {unsafe_input}"
-        ),
-    ):
-        response = _validate_with_guard(
-            payload=_build_payload(unsafe_input),
-            data=unsafe_input,
-            request_log_crud=mock_request_log_crud,
-            request_log_id=mock_request_log_id,
-            validator_log_crud=mock_validator_log_crud,
-            auth=mock_auth,
-        )
-
-    assert response.success is False
-    assert unsafe_input not in response.error
-
-
-def test_profanity_free_exception_redacts_input():
-    """Case 3: when a profanity_free exception message contains the input, the
-    original input should be stripped from the error response (everything after the first colon is dropped).
-    """
-    unsafe_input = "this contains profane words"
-
-    with patch(
-        "app.api.routes.guardrails.build_guard",
-        side_effect=Exception(
-            f"Validation failed for field with errors: Profanity detected in: {unsafe_input}"
+            f"Validation failed for field with errors: Mentioned toxic words:\n\n- {unsafe_input}"
         ),
     ):
         response = _validate_with_guard(
@@ -656,3 +658,29 @@ def test_resolve_validator_configs_rejects_topic_relevance_config_used_for_answe
 
     assert exc_info.value.status_code == 400
     assert "answer_relevance_custom_llm" in exc_info.value.detail
+
+
+def test_erroring_validator_is_skipped_and_chain_continues():
+    # Expired key: SKIPPED, text unchanged, next validator still runs.
+    import httpx
+    from guardrails import Guard
+
+    from app.api.routes.guardrails import _summarize_validator_results
+    from app.core.validators.lexical_slur import LexicalSlur
+    from app.core.validators.topic_relevance_llm import TopicRelevanceLLM
+
+    guard = Guard().use(
+        TopicRelevanceLLM(system_prompt="Only cooking."),
+        LexicalSlur(),
+    )
+    with patch(
+        "app.core.validators.topic_relevance_llm._CLIENT.post",
+        return_value=httpx.Response(401, text="Incorrect API key provided"),
+    ):
+        result = guard.validate("How do I bake bread?")
+
+    assert result.validated_output == "How do I bake bread?"
+    outcomes = [r.outcome for r in _summarize_validator_results(guard, None)]
+    assert outcomes == ["SKIPPED", "PASS"]
+    skipped = _summarize_validator_results(guard, None)[0]
+    assert skipped.error == "Validator skipped: LLM call failed (HTTP 401)"

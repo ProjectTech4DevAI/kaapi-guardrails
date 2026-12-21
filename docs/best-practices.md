@@ -11,7 +11,7 @@ Opinionated guidance from real deployments.
 No single validator catches everything. A slur filter won't catch NSFW image-described content. A PII remover won't catch jailbreaks. Layer them.
 
 ```
-uli_slur_match  →  ban_list  →  nsfw_text  →  llamaguard_7b
+uli_slur_match  →  ban_list
 ```
 
 ### Use deterministic checks before LLM calls
@@ -78,7 +78,7 @@ Use `POST /api/v1/guardrails/ban_lists/` to create and manage ban lists. This le
 
 They're the slowest and most expensive. Only run them if cheaper validators haven't already blocked the content.
 
-### Use `gpt-5.6-sol` as your default LLM callable
+### Use `gpt-6-luna` as your default LLM callable
 
 It is the standard model for moderation tasks across all LLM validators.
 
@@ -111,7 +111,7 @@ if block_rate > 0.1:  # > 10% of requests being blocked
 
 ### Pre-warm ML models in production
 
-`nsfw_text` and `llamaguard_7b` load ML model weights on first use. In production, warm them up at startup to avoid slow first requests.
+`content_safety` loads ML model weights on first use. In production, warm them up at startup to avoid slow first requests.
 
 ---
 

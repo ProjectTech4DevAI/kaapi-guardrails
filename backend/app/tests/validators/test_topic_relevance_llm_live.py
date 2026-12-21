@@ -6,6 +6,7 @@ Run them explicitly with:
     pytest -m llm_live
 or in any environment that has OPENAI_API_KEY configured.
 """
+
 import os
 
 import pytest
