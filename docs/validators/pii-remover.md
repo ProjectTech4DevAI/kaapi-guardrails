@@ -146,7 +146,7 @@ Lone Latin-script first names inside Indic text (e.g. "डॉ Aiswarya") are the
 The NER model is IndicBERTv2 fine-tuned on Hindi Naamapadam. In eval it detects names and locations in Hindi, Marathi, Kannada, Telugu, Bengali and Tamil scripts, plus English and Hinglish. `NRP` (nationality / religion / political group) is not a label in this model and will not be detected. India-specific regex recognizers (`IN_AADHAAR`, `IN_PAN`, etc.) work independently of language.
 
 ### First-run latency
-The first request loads the NER model into memory. This can take 5–15 seconds. Subsequent requests use the cached model and are fast.
+Each worker loads the default NER model at startup (`warm_up_models` in `app/main.py`), so requests do not wait for it. A non-default `model_name` or `nlp_engine_type="spacy"` still loads on its first request, which can take 5–15 seconds.
 
 ---
 

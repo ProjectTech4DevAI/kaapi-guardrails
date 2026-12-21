@@ -109,9 +109,9 @@ if block_rate > 0.1:  # > 10% of requests being blocked
     send_alert("High guardrail block rate detected")
 ```
 
-### Pre-warm ML models in production
+### ML models are pre-warmed at startup
 
-`content_safety` loads ML model weights on first use. In production, warm them up at startup to avoid slow first requests.
+Each worker loads the default `content_safety` toxicity model and the `pii_remover` NER model before it serves traffic (`warm_up_models` in `app/main.py`, skipped when `ENVIRONMENT=testing`). A `content_safety` config with a non-default `model_name` still loads that model on its first request.
 
 ---
 

@@ -37,6 +37,8 @@ services:
       - "8001:8000"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/utils/health-check/"]
+      # Workers load ML models before serving.
+      start_period: 120s
       interval: 10s
       timeout: 5s
       retries: 5

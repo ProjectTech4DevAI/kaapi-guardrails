@@ -548,7 +548,7 @@ Output: "Priya Sharma's card is [REDACTED_CREDIT_CARD_1]"  (name NOT redacted)
 - **LOCATION false positives** — "Mumbai" or "India" may be redacted in benign context. Omit `LOCATION` if you don't need it.
 - **Short names** — Very short or common names (e.g., "Ali", "Sam") may score below threshold.
 - **Non-English text** — The NLP engine is English-only. India-specific regex recognizers work independently of language.
-- **First-run latency** — The first request loads the spaCy model (2–5 seconds). Warm up at startup in production.
+- **First-run latency** — The default NER model and spaCy tokenizer are loaded at worker startup (`warm_up_models` in `app/main.py`), so requests do not pay it. A non-default `model_name` or `nlp_engine_type` still loads on first use.
 
 #### Recommended Stage
 
@@ -1403,7 +1403,7 @@ Then register in `validators.json` and add the type to the `ValidatorType` enum.
 - **Measure false positives continuously** — Weekly review of `outcome: FAIL` validator logs
 - **Build a review queue for borderline content** — Route `rephrase_needed: true` to human review
 - **Alert on sudden changes in block rate** — Spikes may indicate misconfiguration or new abuse patterns
-- **Pre-warm ML models in production** — `content_safety` loads weights on first use
+- **ML models are pre-warmed** — default `content_safety` and `pii_remover` models load at worker startup
 
 ### Common Mistakes to Avoid
 
