@@ -31,14 +31,9 @@ def custom_generate_unique_id(route: APIRoute) -> str:
 
 
 def warm_up_models() -> None:
-    """Load the default ML models into this worker before it takes traffic.
+    """Load the default ML models into this worker's caches before it serves.
 
-    Each uvicorn worker is a spawned process with its own model caches, so this
-    runs once per worker. Building the validators with defaults fills the same
-    caches requests use (content_safety `_load_pipeline`, pii_remover
-    `_NLP_ENGINE_CACHE`/`_ANALYZER_CACHE`). A failure is logged, not raised:
-    a worker that cannot start leaves the container up but serving nothing,
-    and kaapi-backend fails open. Worst case stays today's lazy loading.
+    A failure is logged, not raised: the worker falls back to lazy loading.
     """
     if settings.ENVIRONMENT == "testing":
         return
