@@ -70,10 +70,10 @@ If `GUARDRAILS_HUB_API_KEY` is not set, hub validator installs are skipped — o
 
 ### Additional setup
 
-For PII evaluation, install the spaCy model as well:
+For PII evaluation, install the spaCy tokenizer model as well:
 
 ```bash
-python -m spacy download en_core_web_lg
+python -m spacy download en_core_web_sm
 ```
 
 Validators that use LLM-as-judge approach will require credentials for LLM providers. To use Open AI ensure that `OPENAI_API_KEY` is set in the `.env` file. Currently topic relevance validator uses it.
