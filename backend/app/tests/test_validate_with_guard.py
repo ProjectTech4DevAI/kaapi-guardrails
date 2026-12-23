@@ -1,9 +1,12 @@
+import logging
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
 from guardrails.validators import FailResult as GRFailResult
+from guardrails.validators import PassResult as GRPassResult
 
 from app.api.deps import TenantContext
 from app.api.routes.guardrails import (
@@ -684,3 +687,47 @@ def test_erroring_validator_is_skipped_and_chain_continues():
     assert outcomes == ["SKIPPED", "PASS"]
     skipped = _summarize_validator_results(guard, None)[0]
     assert skipped.error == "Validator skipped: LLM call failed (HTTP 401)"
+
+
+def test_user_text_never_reaches_logs(caplog):
+    # Logs carry lengths only; the text lives in request_log / validator_log.
+    secret = "My Aadhaar is 2345 6789 0123"
+    step = SimpleNamespace(
+        validator_name="pii_remover",
+        validation_result=GRPassResult(),
+        start_time=None,
+        end_time=None,
+        value_before_validation=secret,
+        value_after_validation=secret,
+    )
+    outputs = SimpleNamespace(validator_logs=[step])
+    last = SimpleNamespace(iterations=[SimpleNamespace(outputs=outputs)])
+
+    class MockGuard:
+        history = SimpleNamespace(last=last)
+
+        def validate(self, data):
+            return MockResult(validated_output=data)
+
+    payload = _build_payload(secret)
+    kwargs = {
+        "payload": payload,
+        "data": payload.input,
+        "request_log_crud": mock_request_log_crud,
+        "request_log_id": mock_request_log_id,
+        "validator_log_crud": mock_validator_log_crud,
+        "auth": mock_auth,
+    }
+    caplog.set_level(logging.INFO)
+    with patch("app.api.routes.guardrails.build_guard", return_value=MockGuard()):
+        _validate_with_guard(**kwargs)
+    with patch(
+        "app.api.routes.guardrails.build_guard",
+        side_effect=Exception(f"boom: {secret}"),
+    ):
+        _validate_with_guard(**kwargs)
+
+    # All four log lines fired, so the absence check below means something.
+    for marker in ("input_len=28", "output_len=28", "step=1/1", "execution failed"):
+        assert marker in caplog.text
+    assert "2345 6789" not in caplog.text
