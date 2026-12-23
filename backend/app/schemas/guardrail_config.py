@@ -52,12 +52,17 @@ ValidatorConfigItem = Annotated[
 ]
 
 
+# WhatsApp caps a text message at 4096 characters; nothing longer is a real chat turn.
+MAX_TEXT_LENGTH = 4096
+MAX_VALIDATORS = 20
+
+
 class GuardrailRequest(SQLModel):
     model_config = ConfigDict(extra="forbid")
     request_id: str
-    input: str
-    output: Optional[str] = None
-    validators: List[ValidatorConfigItem]
+    input: str = Field(max_length=MAX_TEXT_LENGTH)
+    output: Optional[str] = Field(default=None, max_length=MAX_TEXT_LENGTH)
+    validators: List[ValidatorConfigItem] = Field(max_length=MAX_VALIDATORS)
 
     @model_validator(mode="before")
     @classmethod

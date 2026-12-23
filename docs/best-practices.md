@@ -111,7 +111,7 @@ if block_rate > 0.1:  # > 10% of requests being blocked
 
 ### ML models are pre-warmed at startup
 
-Each worker loads the default `content_safety` toxicity model and the `pii_remover` NER model before it serves traffic (`warm_up_models` in `app/main.py`, skipped when `ENVIRONMENT=testing`). A `content_safety` config with a non-default `model_name` still loads that model on its first request.
+Each worker loads the default `content_safety` toxicity model and the `pii_remover` NER model before it serves traffic (`warm_up_models` in `app/main.py`, skipped when `ENVIRONMENT=testing`). `content_safety` accepts only that default `model_name`, so no request loads another model.
 
 ---
 

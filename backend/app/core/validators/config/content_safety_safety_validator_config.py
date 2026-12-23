@@ -19,9 +19,12 @@ class ContentSafetySafetyValidatorConfig(BaseValidatorConfig):
     type: Literal["content_safety"]
     slur_severity: Literal["low", "medium", "high", "all"] = "all"
     threshold: float = Field(default=DEFAULT_TOXICITY_THRESHOLD, ge=0, le=1)
-    # Any HuggingFace text-classification model; toxic_label must be one it emits
-    # (textdetox bert / MuRIL: "LABEL_1", textdetox xlmr-large: "toxic").
-    model_name: str = DEFAULT_MODEL_NAME
+    # Allowlist: only models baked into the image (Dockerfile pre-download). A free
+    # string let any caller make each worker download and keep any Hub model (#203).
+    # To support another model, bake it in the Dockerfile and add it here.
+    model_name: Literal[
+        "textdetox/bert-multilingual-toxicity-classifier"
+    ] = DEFAULT_MODEL_NAME
     toxic_label: str = DEFAULT_TOXIC_LABEL
     # Translated into the query's language; null falls back to the rephrase prefix.
     fallback_message: Optional[str] = Field(
