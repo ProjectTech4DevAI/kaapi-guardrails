@@ -33,7 +33,7 @@ Catches abusive language in English, Hindi and Romanised Hinglish. Runs the cura
 |-----------|------|---------|-------------|
 | `slur_severity` | `string` | `"all"` | `"low"`, `"medium"`, `"high"` or `"all"`. Minimum slur severity to redact. |
 | `threshold` | `float` | `0.5` | Toxicity probability (0–1) at or above which the whole message is replaced. |
-| `model_name` | `string` | `"textdetox/bert-multilingual-toxicity-classifier"` | Any HuggingFace text-classification model. |
+| `model_name` | `string` | `"textdetox/bert-multilingual-toxicity-classifier"` | Allowlist: only the default is accepted. Any other value is a `422`. |
 | `toxic_label` | `string` | `"LABEL_1"` | Label the model emits for toxic text. |
 | `fallback_message` | `string` | none | Returned in place of a toxic message. |
 | `on_fail` | `string` | `"fix"` | `"fix"`, `"exception"`, or `"rephrase"` |
@@ -116,15 +116,9 @@ A message whose only problem is a listed slur keeps its redaction under `fix`: `
 
 ## Swapping the Model
 
-No code change, just config. `toxic_label` differs per model.
+`model_name` is an allowlist, not a free string: a request or stored config naming any other model is rejected with `422`. A free string let any caller make each worker download a Hub model and keep it in RAM (#203).
 
-```json
-{ "type": "content_safety", "model_name": "textdetox/xlmr-large-toxicity-classifier", "toxic_label": "toxic" }
-```
-
-```json
-{ "type": "content_safety", "model_name": "Hate-speech-CNERG/indic-abusive-allInOne-MuRIL", "toxic_label": "LABEL_1", "threshold": 0.4 }
-```
+To support another model: pre-download it in the `Dockerfile`, add it to the `Literal` on `ContentSafetySafetyValidatorConfig.model_name`, and set the matching `toxic_label`. Models we evaluated (only the default ships):
 
 | Model | Size | Our F1 (alone) | Notes |
 |---|---|---|---|
@@ -137,7 +131,7 @@ No code change, just config. `toxic_label` differs per model.
 ## Limitations
 
 - **No word-level fix for toxicity.** The model returns one score per message. Only the slur list gives spans.
-- **Tamil, Telugu, Kannada** are not in the default model's training data. Swap to MuRIL for Tamil/Kannada; no credible open CPU model for Telugu.
+- **Tamil, Telugu, Kannada** are not in the default model's training data. MuRIL covers Tamil/Kannada but is not in the allowlist yet; no credible open CPU model for Telugu.
 - **False alarms** are mostly heated political Devanagari and rude-but-harmless chat (~265 of 662 clean benchmark rows at 0.5). Raise `threshold` to 0.7 to cut ~50 of them for ~10% recall.
 - **Memory.** The model is loaded once per process (~700 MB). The Docker image pre-downloads the default model.
 - Slur redaction lowercases the text and strips emoji.

@@ -27,7 +27,7 @@ Recommended validator pipelines for specific deployment scenarios.
       "type": "topic_relevance",
       "on_fail": "rephrase",
       "topic_relevance_config_id": "support-scope-uuid",
-      "llm_callable": "gpt-5.6-sol"
+      "llm_callable": "gpt-6-luna"
     }
   ]
 }
@@ -72,20 +72,6 @@ Recommended validator pipelines for specific deployment scenarios.
       "severity": "all"
     },
     {
-      "type": "nsfw_text",
-      "on_fail": "exception",
-      "threshold": 0.7
-    },
-    {
-      "type": "llamaguard_7b",
-      "on_fail": "exception",
-      "policies": [
-        "no_violence_hate",
-        "no_encourage_self_harm",
-        "no_sexual_content"
-      ]
-    },
-    {
       "type": "pii_remover",
       "on_fail": "fix",
       "threshold": 0.4
@@ -108,26 +94,16 @@ Recommended validator pipelines for specific deployment scenarios.
 {
   "validators": [
     {
-      "type": "profanity_free",
-      "on_fail": "fix"
-    },
-    {
       "type": "uli_slur_match",
       "on_fail": "exception",
       "languages": ["en", "hi"],
       "severity": "all"
     },
     {
-      "type": "nsfw_text",
-      "on_fail": "exception",
-      "threshold": 0.6,
-      "validation_method": "sentence"
-    },
-    {
       "type": "topic_relevance",
       "on_fail": "rephrase",
       "topic_relevance_config_id": "edu-scope-uuid",
-      "llm_callable": "gpt-5.6-sol"
+      "llm_callable": "gpt-6-luna"
     }
   ]
 }
@@ -157,7 +133,7 @@ Recommended validator pipelines for specific deployment scenarios.
       "type": "topic_relevance",
       "on_fail": "rephrase",
       "topic_relevance_config_id": "health-scope-uuid",
-      "llm_callable": "gpt-5.6-sol"
+      "llm_callable": "gpt-6-luna"
     }
   ]
 }
@@ -184,7 +160,7 @@ Recommended validator pipelines for specific deployment scenarios.
         "medical_safety": "The response must not provide specific diagnoses, recommend specific medications, or substitute for professional medical advice. It should always recommend consulting a qualified doctor."
       },
       "max_score": 3,
-      "llm_callable": "gpt-5.6-sol"
+      "llm_callable": "gpt-6-luna"
     }
   ]
 }
@@ -224,6 +200,6 @@ For code generation output, consider `llm_critic` with a security-focused metric
     "security": "The generated code must not include hardcoded credentials, SQL injection vulnerabilities, command injection, or insecure deserialization patterns."
   },
   "max_score": 3,
-  "llm_callable": "gpt-5.6-sol"
+  "llm_callable": "gpt-6-luna"
 }
 ```

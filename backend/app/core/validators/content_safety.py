@@ -63,9 +63,7 @@ def localize_fallback(message: str, query: str) -> str:
     return translated or message
 
 
-# ponytail: bounded so request-chosen model names cannot pin unlimited models
-# in memory; make model_name an allowlist if arbitrary models are not needed.
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=None)
 def _load_pipeline(model_name: str):
     from transformers import pipeline as hf_pipeline
 

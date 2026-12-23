@@ -1,3 +1,5 @@
+import sys
+from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
 
 import pandas as pd
@@ -24,6 +26,7 @@ from app.core.validators.content_safety import (
     ContentSafety,
 )
 from app.core.validators.lexical_slur import LexicalSlur
+from app.schemas.validator_config import ValidatorCreate
 
 _LOAD_PIPELINE_PATCH = "app.core.validators.content_safety._load_pipeline"
 _CONTENT_SAFETY_PATCH = (
@@ -287,9 +290,11 @@ def test_pipeline_loaded_once_per_model(monkeypatch):
         loads.append(model)
         return MagicMock()
 
-    import transformers
-
-    monkeypatch.setattr(transformers, "pipeline", fake_hf_pipeline)
+    # transformers is a lazy module whose attribute cache ignores setattr patches,
+    # so swap the whole module for the duration of the test.
+    monkeypatch.setitem(
+        sys.modules, "transformers", SimpleNamespace(pipeline=fake_hf_pipeline)
+    )
     try:
         ContentSafety(model_name="m1")
         ContentSafety(model_name="m1")
@@ -386,7 +391,7 @@ class TestContentSafetySafetyValidatorConfig:
             type="content_safety",
             slur_severity="high",
             threshold=0.7,
-            model_name="textdetox/xlmr-large-toxicity-classifier",
+            model_name=DEFAULT_MODEL_NAME,
             toxic_label="toxic",
             fallback_message=FALLBACK,
         )
@@ -397,9 +402,29 @@ class TestContentSafetySafetyValidatorConfig:
         _, kwargs = mock_validator.call_args
         assert kwargs["slur_severity"] == SlurSeverity.High
         assert kwargs["threshold"] == 0.7
-        assert kwargs["model_name"] == "textdetox/xlmr-large-toxicity-classifier"
+        assert kwargs["model_name"] == DEFAULT_MODEL_NAME
         assert kwargs["toxic_label"] == "toxic"
         assert kwargs["fallback_message"] == FALLBACK
+
+    @pytest.mark.parametrize(
+        "model_name",
+        [
+            "textdetox/xlmr-large-toxicity-classifier",
+            "someone/any-hub-model",
+        ],
+    )
+    def test_model_name_outside_allowlist_rejected(self, model_name):
+        # Request path: an unknown model must never reach hf_pipeline (#203).
+        with pytest.raises(ValidationError, match="literal_error"):
+            ContentSafetySafetyValidatorConfig(
+                type="content_safety", model_name=model_name
+            )
+
+    def test_model_name_outside_allowlist_rejected_at_config_save(self):
+        base = {"name": "toxicity", "type": "content_safety", "stage": "input"}
+        ValidatorCreate(**base, model_name=DEFAULT_MODEL_NAME)
+        with pytest.raises(ValidationError, match="literal_error"):
+            ValidatorCreate(**base, model_name="someone/any-hub-model")
 
     @pytest.mark.parametrize("threshold", [-0.1, 1.5])
     def test_out_of_range_threshold_rejected(self, threshold):

@@ -23,20 +23,11 @@ from app.core.validators.config.gender_assumption_bias_safety_validator_config i
 from app.core.validators.config.lexical_slur_safety_validator_config import (
     LexicalSlurSafetyValidatorConfig,
 )
-from app.core.validators.config.llamaguard_7b_safety_validator_config import (
-    LlamaGuard7BSafetyValidatorConfig,
-)
 from app.core.validators.config.llm_critic_safety_validator_config import (
     LLMCriticSafetyValidatorConfig,
 )
-from app.core.validators.config.nsfw_text_safety_validator_config import (
-    NSFWTextSafetyValidatorConfig,
-)
 from app.core.validators.config.pii_remover_safety_validator_config import (
     PIIRemoverSafetyValidatorConfig,
-)
-from app.core.validators.config.profanity_free_safety_validator_config import (
-    ProfanityFreeSafetyValidatorConfig,
 )
 from app.core.validators.config.topic_relevance_llm_safety_validator_config import (
     TopicRelevanceLLMSafetyValidatorConfig,
@@ -54,26 +45,23 @@ ValidatorConfigItem = Annotated[
         LexicalSlurSafetyValidatorConfig,
         LLMCriticSafetyValidatorConfig,
         PIIRemoverSafetyValidatorConfig,
-        LlamaGuard7BSafetyValidatorConfig,
-        NSFWTextSafetyValidatorConfig,
-        ProfanityFreeSafetyValidatorConfig,
         TopicRelevanceSafetyValidatorConfig,
         TopicRelevanceLLMSafetyValidatorConfig,
     ],
     Field(discriminator="type"),
 ]
 
-# Every validator runs over the whole text on CPU, so one request's cost is
-# text length x validator count. Raise these if real traffic needs more.
-MAX_TEXT_CHARS = 50_000
+
+# WhatsApp caps a text message at 4096 characters; nothing longer is a real chat turn.
+MAX_TEXT_LENGTH = 4096
 MAX_VALIDATORS = 20
 
 
 class GuardrailRequest(SQLModel):
     model_config = ConfigDict(extra="forbid")
     request_id: str
-    input: str = Field(max_length=MAX_TEXT_CHARS)
-    output: Optional[str] = Field(default=None, max_length=MAX_TEXT_CHARS)
+    input: str = Field(max_length=MAX_TEXT_LENGTH)
+    output: Optional[str] = Field(default=None, max_length=MAX_TEXT_LENGTH)
     validators: List[ValidatorConfigItem] = Field(max_length=MAX_VALIDATORS)
 
     @model_validator(mode="before")

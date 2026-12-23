@@ -22,14 +22,6 @@ Presidio assigns a confidence score to each detected entity. The `threshold` par
 - `threshold: 0.5` — Default; balanced
 - `threshold: 0.7` — Conservative; precise but may miss edge cases
 
-**`nsfw_text` — Transformer probability (0–1)**
-
-The HuggingFace model returns a probability score for each sentence (or the full text). The `threshold` controls the cutoff.
-
-```json
-{ "type": "nsfw_text", "threshold": 0.8 }
-```
-
 **`topic_relevance` — LLM relevance score (0–3)**
 
 The LLM critic scores the input 0–3 for how relevant it is to the configured topic. The pipeline fails if score < 2.
@@ -42,9 +34,7 @@ Each metric receives a score from 0 to `max_score`. The pipeline fails if any me
 
 - `uli_slur_match` — match found or not
 - `ban_list` — banned word found or not
-- `profanity_free` — profanity detected or not
 - `gender_assumption_bias` — gendered term found or not
-- `llamaguard_7b` — safe or unsafe per policy
 
 ---
 
@@ -63,7 +53,6 @@ Each metric receives a score from 0 to `max_score`. The pipeline fails if any me
 | Validator | Conservative | Balanced | Strict |
 |-----------|-------------|---------|--------|
 | `pii_remover` | 0.7 | 0.5 | 0.3 |
-| `nsfw_text` | 0.9 | 0.8 | 0.6 |
 
 ### When to adjust thresholds
 
@@ -102,7 +91,7 @@ return data["safe_text"]
 
 ### Score-based routing
 
-For validators that produce confidence scores (like `nsfw_text` or `pii_remover`), you can implement tiered responses at the application level by using different thresholds in separate pipeline configurations:
+For validators that produce confidence scores (like `content_safety` or `pii_remover`), you can implement tiered responses at the application level by using different thresholds in separate pipeline configurations:
 
 ```python
 # Conservative pipeline: threshold 0.6 — flag borderline cases
@@ -157,10 +146,10 @@ When debugging why content was blocked, inspect the validator logs:
 
 ```json
 {
-  "validator": "nsfw_text",
+  "validator": "content_safety",
   "input": "original text",
   "output": null,
-  "error": "NSFW content detected with confidence 0.87 (threshold: 0.80)",
+  "error": "Toxic content detected (score 0.87)",
   "outcome": "FAIL"
 }
 ```

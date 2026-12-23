@@ -220,7 +220,7 @@ def test_fails_on_unexpected_llm_response(validator):
 
 def test_llm_callable_is_forwarded():
     v = AnswerRelevanceCustomLLM(
-        llm_callable="openai/gpt-5.6-sol",
+        llm_callable="openai/gpt-6-luna",
         input=QUERY,
         output=ANSWER_RELEVANT,
     )
@@ -231,7 +231,7 @@ def test_llm_callable_is_forwarded():
         mock_llm.return_value = _make_llm_response("YES")
         v._validate(ANSWER_RELEVANT)
 
-        assert mock_llm.call_args.kwargs["model"] == "openai/gpt-5.6-sol"
+        assert mock_llm.call_args.kwargs["model"] == "openai/gpt-6-luna"
 
 
 # ---------------------------------------------------------------------------

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from guardrails.guard import Guard
-from guardrails.validators import FailResult, PassResult
+from guardrails.validators import FailResult
 from opentelemetry import trace
 from sqlmodel import Session
 
@@ -15,6 +15,7 @@ from app.core.constants import (
     LLM_CRITIC_ERROR_MESSAGE,
     LLM_CRITIC_REPHRASE_MESSAGE,
     REPHRASE_ON_FAIL_PREFIX,
+    SKIPPED_METADATA_KEY,
 )
 from app.core.validators.content_safety import TOXICITY_ERROR_MESSAGE
 from app.core.enum import GuardrailOnFail, LLMValidatorName, Stage, ValidatorType
@@ -444,6 +445,16 @@ def _validator_config_at(
     return validator_configs[index]
 
 
+def _outcome_and_error(result) -> tuple[str, str | None]:
+    """PASS/FAIL from guardrails, or SKIPPED when a validator's LLM call failed."""
+    if isinstance(result, FailResult):
+        return ValidatorOutcome.FAIL.value, result.error_message
+    skipped = (result.metadata or {}).get(SKIPPED_METADATA_KEY)
+    if skipped:
+        return ValidatorOutcome.SKIPPED.value, skipped
+    return result.outcome.upper(), None
+
+
 def _summarize_validator_results(
     guard: Guard, validator_configs: list[ValidatorConfigItem] | None
 ) -> list[ValidatorResult]:
@@ -466,9 +477,7 @@ def _summarize_validator_results(
         if result is None:
             continue
 
-        error_message = None
-        if isinstance(result, FailResult):
-            error_message = result.error_message
+        outcome, error_message = _outcome_and_error(result)
 
         config = _validator_config_at(validator_configs, order - 1)
 
@@ -493,7 +502,7 @@ def _summarize_validator_results(
                 type=type_,
                 stage=stage,
                 order=order,
-                outcome=result.outcome.upper(),
+                outcome=outcome,
                 error=error_message,
                 input_text=input_text,
                 output_text=output_text,
@@ -533,9 +542,7 @@ def add_validator_logs(
         if result is None:
             continue
 
-        error_message = None
-        if isinstance(result, FailResult):
-            error_message = result.error_message
+        outcome, error_message = _outcome_and_error(result)
 
         config = _validator_config_at(validator_configs, order - 1)
         stage = type_ = meta = None
@@ -560,7 +567,7 @@ def add_validator_logs(
             total_steps,
             log.validator_name,
             stage,
-            result.outcome,
+            outcome.lower(),
             start_time.isoformat() if start_time else None,
             end_time.isoformat() if end_time else None,
             duration_ms,
@@ -570,7 +577,7 @@ def add_validator_logs(
             else None,
         )
 
-        if suppress_pass_logs and isinstance(result, PassResult):
+        if suppress_pass_logs and outcome == ValidatorOutcome.PASS.value:
             continue
 
         # Verdict detail the validator attached to its result (e.g. topic
@@ -597,7 +604,7 @@ def add_validator_logs(
             input=str(log.value_before_validation),
             output=log.value_after_validation,
             error=error_message,
-            outcome=ValidatorOutcome(result.outcome.upper()),
+            outcome=ValidatorOutcome(outcome),
         )
 
         try:

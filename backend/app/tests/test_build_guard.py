@@ -84,26 +84,26 @@ def test_guardrail_request_rejects_oversized_input_and_validator_list():
     from pydantic import ValidationError
 
     from app.schemas.guardrail_config import (
-        MAX_TEXT_CHARS,
+        MAX_TEXT_LENGTH,
         MAX_VALIDATORS,
         GuardrailRequest,
     )
 
     slur = {"type": "uli_slur_match"}
     ok = GuardrailRequest(
-        request_id="r", input="a" * MAX_TEXT_CHARS, validators=[slur] * MAX_VALIDATORS
+        request_id="r", input="a" * MAX_TEXT_LENGTH, validators=[slur] * MAX_VALIDATORS
     )
     assert len(ok.validators) == MAX_VALIDATORS
 
     with pytest.raises(ValidationError):
         GuardrailRequest(
-            request_id="r", input="a" * (MAX_TEXT_CHARS + 1), validators=[slur]
+            request_id="r", input="a" * (MAX_TEXT_LENGTH + 1), validators=[slur]
         )
     with pytest.raises(ValidationError):
         GuardrailRequest(
             request_id="r",
             input="a",
-            output="a" * (MAX_TEXT_CHARS + 1),
+            output="a" * (MAX_TEXT_LENGTH + 1),
             validators=[slur],
         )
     with pytest.raises(ValidationError):
