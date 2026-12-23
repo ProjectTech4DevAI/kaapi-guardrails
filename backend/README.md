@@ -29,10 +29,10 @@ Make sure your editor is using the correct Python virtual environment, with the 
 
 Modify or add SQLModel models for data and SQL tables in `./backend/app/models/`, API endpoints in `./backend/app/api/`.
 
-Install the spaCy model required by the custom `pii_remover` validator:
+Install the spaCy tokenizer model required by the custom `pii_remover` validator:
 
 ```bash
-python -m spacy download en_core_web_lg
+python -m spacy download en_core_web_sm
 ```
 
 ## VS Code

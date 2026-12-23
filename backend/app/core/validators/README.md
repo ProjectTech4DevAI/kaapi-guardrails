@@ -175,8 +175,8 @@ Parameters / customization:
 
 - `entity_types: list[PIIEntityType]` (default: all pattern-based types; NER-based `PERSON`, `LOCATION`, `NRP` are opt-in). Unknown values are rejected.
 - `threshold: float` (default: `0.5` for spaCy, `0.7` for transformers). Constructor-only (evals), like `nlp_engine_type` and `model_name` below; not accepted via the API. Only effective in transformers mode — spaCy scores every NER hit `0.85`, and pattern recognizers are not thresholded.
-- `nlp_engine_type: str` (default: `"spacy"`) — NLP backend to use. `"spacy"` uses a spaCy model for both tokenization and NER; `"transformers"` uses a spaCy model for tokenization only and a HuggingFace token-classification model for NER.
-- `model_name: str | None` (default: `None`) — Override the NLP model. For `"spacy"`, a spaCy model name (resolved to `en_core_web_lg`); for `"transformers"`, a HuggingFace model ID (resolved to `dslim/bert-base-NER-uncased`).
+- `nlp_engine_type: str` (default: `"transformers"`) — NLP backend to use. `"transformers"` uses a spaCy model for tokenization only and a HuggingFace token-classification model for NER; `"spacy"` uses a spaCy model for both tokenization and NER and is a dev-only option (see runtime requirements).
+- `model_name: str | None` (default: `None`) — Override the NLP model. For `"spacy"`, a spaCy model name (resolved to `en_core_web_lg`); for `"transformers"`, a HuggingFace model ID (resolved to `neuronsbyisshu/indicbert-hi-ner-naamapadam`).
 - `on_fail`
 
 Threshold guidance:
@@ -197,8 +197,8 @@ Notes / limitations:
 - Rule/ML recognizers can under-detect free-text references.
 - Threshold and entity selection should be tuned per deployment context.
 - Runtime requirements:
-  - `"spacy"` mode (default): requires `en_core_web_lg`. Pre-installed in the Docker image at build time for fast startup with no runtime internet dependency.
-  - `"transformers"` mode: requires `en_core_web_sm` for tokenization (lightweight) and the specified HuggingFace model, which is also pre-installed in the Docker image.
+  - `"transformers"` mode (default): requires `en_core_web_sm` for tokenization (lightweight) and the HuggingFace model. Both are pre-installed in the Docker image.
+  - `"spacy"` mode (dev-only): requires `en_core_web_lg`, which is not in the Docker image. Install it first (`python -m spacy download en_core_web_lg`); otherwise Presidio tries to download it on first use.
 - The `"transformers"` mode uses CoNLL-style label mapping (`PER` → `PERSON`, `LOC` → `LOCATION`). Models that use different label schemes will silently produce no detections — verify label compatibility before switching models.
   Evidence and evaluation:
 - Compared approaches:
