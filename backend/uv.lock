@@ -261,7 +261,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.0.0,<2.0.0" },
     { name = "python-multipart", specifier = ">=0.0.7,<1.0.0" },
     { name = "scikit-learn", specifier = ">=1.6.0,<2.0.0" },
-    { name = "sentry-sdk", extras = ["fastapi"], specifier = ">=2.35,<3.0" },
+    { name = "sentry-sdk", extras = ["fastapi"], specifier = ">=2.68,<3.0" },
     { name = "sqlmodel", specifier = ">=0.0.21,<1.0.0" },
     { name = "tenacity", specifier = ">=8.2.3,<9.0.0" },
     { name = "torch", specifier = ">=2.0.0", index = "https://download.pytorch.org/whl/cpu" },

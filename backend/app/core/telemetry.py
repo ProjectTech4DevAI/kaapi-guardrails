@@ -12,7 +12,10 @@ from opentelemetry.instrumentation.logging import LoggingInstrumentor
 from opentelemetry.instrumentation.requests import RequestsInstrumentor
 from opentelemetry.propagate import set_global_textmap
 from opentelemetry.sdk.trace import TracerProvider
-from sentry_sdk.integrations.logging import ignore_logger
+from sentry_sdk.integrations.logging import (
+    ignore_logger,
+    ignore_logger_for_sentry_logs,
+)
 from sentry_sdk.integrations.opentelemetry import SentryPropagator, SentrySpanProcessor
 
 from app.core.config import settings
@@ -30,15 +33,6 @@ def _scrub_event(event: dict, hint: dict) -> dict:
     if isinstance(request, dict):
         request.pop("data", None)
     return event
-
-
-def _drop_execution_logs(log: dict, hint: dict) -> dict | None:
-    # Backstop: guardrails.execution lines are per-request detail and must
-    # never carry user text; keep them out of Sentry even if someone adds
-    # text back. They still reach stdout/CloudWatch.
-    if log.get("attributes", {}).get("logger.name") == "guardrails.execution":
-        return None
-    return log
 
 
 def setup_telemetry(app: FastAPI) -> None:
@@ -64,11 +58,13 @@ def setup_telemetry(app: FastAPI) -> None:
         include_local_variables=False,
         enable_logs=True,  # INFO+ log records are shipped to Sentry Logs
         before_send=_scrub_event,
-        before_send_log=_drop_execution_logs,
     )
 
-    # Same backstop for breadcrumbs, which Sentry attaches to error events.
-    ignore_logger("guardrails.execution")
+    # Backstop: guardrails.execution lines are per-request detail and must
+    # never carry user text; keep them out of Sentry even if someone adds
+    # text back. They still reach stdout/CloudWatch.
+    ignore_logger("guardrails.execution")  # breadcrumbs + events
+    ignore_logger_for_sentry_logs("guardrails.execution")  # Sentry Logs
 
     # guardrails-ai emits its own "guard"/"step"/"call"/"<validator>.validate"
     # spans via the same global tracer; too granular for our traces.
