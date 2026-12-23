@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 from guardrails.validators import FailResult as GRFailResult
 
 from app.api.deps import TenantContext
@@ -11,7 +12,12 @@ from app.api.routes.guardrails import (
     _validate_with_guard,
 )
 from app.core.enum import LLMValidatorName
-from app.schemas.guardrail_config import GuardrailRequest, ValidatorResult
+from app.schemas.guardrail_config import (
+    MAX_TEXT_LENGTH,
+    MAX_VALIDATORS,
+    GuardrailRequest,
+    ValidatorResult,
+)
 from app.tests.guardrails_mocks import MockResult
 from app.tests.seed_data import (
     VALIDATOR_TEST_ORGANIZATION_ID,
@@ -36,6 +42,31 @@ def _build_payload(input_text: str) -> GuardrailRequest:
         request_id=str(uuid4()),
         input=input_text,
         validators=[],
+    )
+
+
+def test_request_accepts_text_at_the_limit():
+    text = "a" * MAX_TEXT_LENGTH
+    payload = GuardrailRequest(
+        request_id=str(uuid4()), input=text, output=text, validators=[]
+    )
+    assert len(payload.input) == MAX_TEXT_LENGTH
+
+
+@pytest.mark.parametrize("field", ["input", "output"])
+def test_request_rejects_text_over_the_limit(field):
+    body = {"request_id": str(uuid4()), "input": "hi", "validators": []}
+    body[field] = "a" * (MAX_TEXT_LENGTH + 1)
+    with pytest.raises(ValidationError, match="string_too_long"):
+        GuardrailRequest(**body)
+
+
+def test_request_rejects_too_many_validators():
+    validators = [{"type": "uli_slur_match"}] * (MAX_VALIDATORS + 1)
+    with pytest.raises(ValidationError, match="too_long"):
+        GuardrailRequest(request_id=str(uuid4()), input="hi", validators=validators)
+    GuardrailRequest(
+        request_id=str(uuid4()), input="hi", validators=validators[:MAX_VALIDATORS]
     )
 
 

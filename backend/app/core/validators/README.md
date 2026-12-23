@@ -544,7 +544,7 @@ Parameters / customization:
 
 - `slur_severity: "low" | "medium" | "high" | "all"` (default: `all`) — minimum slur severity to redact; same meaning as `severity` on `uli_slur_match`
 - `threshold: float` (0–1, default: `0.5`) — toxicity probability at or above which the message is replaced. 0.5 is the F1 peak; 0.7 trades ~10% recall for ~50 fewer false alarms per 662 clean rows
-- `model_name: str` (default: `textdetox/bert-multilingual-toxicity-classifier`) — any HuggingFace text-classification model
+- `model_name: str` (default: `textdetox/bert-multilingual-toxicity-classifier`) — allowlist; only the default is accepted over the API, any other value is a `422`
 - `toxic_label: str` (default: `LABEL_1`) — label the model emits for toxic text; build fails loudly if the model never emits it
 - `fallback_message: str | None` (default: `"Please rephrase the query without unsafe content."`) — returned in place of a toxic message. Default or custom, it is translated into the query's language and script (Hindi → Devanagari, Hinglish → Latin, English unchanged) by one `DEFAULT_LLM_CALLABLE` call, made only when the message fails. With no `OPENAI_API_KEY`, or if the call fails, the untranslated text is returned. Set `null` to get the rephrase prefix (`fix`) or the rephrase prefix + reason (`rephrase`)
 - `on_fail`
@@ -573,22 +573,14 @@ Example stored config:
 }
 ```
 
-Swapping the model (no code change):
-
-```json
-{ "type": "content_safety", "model_name": "textdetox/xlmr-large-toxicity-classifier", "toxic_label": "toxic" }
-```
-
-```json
-{ "type": "content_safety", "model_name": "Hate-speech-CNERG/indic-abusive-allInOne-MuRIL", "toxic_label": "LABEL_1", "threshold": 0.4 }
-```
+Swapping the model needs a code change: pre-download it in the `Dockerfile` and add it to the `Literal` on `ContentSafetySafetyValidatorConfig.model_name` (#203). The `ContentSafety` constructor still takes any `model_name`, for evals.
 
 Notes / limitations:
 
 - The classifier scores the original text, not the redacted one: `tu chutiya hai bhag yahan se` scores 1.00, the redacted form 0.24. Redaction would hide the signal.
-- Default model is trained on en, hi (Devanagari) and Hinglish among Indic languages. It is blind to Tamil, Telugu, Kannada; MuRIL (above) covers Tamil/Kannada/Bengali/Marathi but under-reads Romanised Hindi slurs (F1 0.61 on our set).
+- Default model is trained on en, hi (Devanagari) and Hinglish among Indic languages. It is blind to Tamil, Telugu, Kannada; MuRIL (`Hate-speech-CNERG/indic-abusive-allInOne-MuRIL`, not in the allowlist) covers Tamil/Kannada/Bengali/Marathi but under-reads Romanised Hindi slurs (F1 0.61 on our set).
 - False alarms are mostly heated political Devanagari and rude-but-harmless chat (~265 of 662 clean benchmark rows at 0.5). Raise `threshold` if that matters more than recall.
-- Model loads once per `model_name` and is cached for the process (~700 MB RAM). The Dockerfile pre-downloads the default model.
+- Model loads once and is cached for the process (~700 MB RAM). The Dockerfile pre-downloads it.
 - Slur redaction lowercases the whole text and strips emoji (inherited from `uli_slur_match`).
 - `languages` is not accepted: `uli_slur_match` stores it but never uses it.
 - Error messages never include the user's text, so they are safe to show with `on_fail=rephrase` and to store in validator logs.
