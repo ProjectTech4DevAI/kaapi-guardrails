@@ -731,3 +731,11 @@ def test_user_text_never_reaches_logs(caplog):
     for marker in ("input_len=28", "output_len=28", "step=1/1", "execution failed"):
         assert marker in caplog.text
     assert "2345 6789" not in caplog.text
+
+
+def test_db_errors_never_carry_user_text():
+    # DB errors are logged with logger.exception; without hide_parameters
+    # their message includes the bound values, i.e. the user text.
+    from app.core.db import engine
+
+    assert engine.hide_parameters
