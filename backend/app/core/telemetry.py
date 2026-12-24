@@ -12,6 +12,10 @@ from opentelemetry.instrumentation.logging import LoggingInstrumentor
 from opentelemetry.instrumentation.requests import RequestsInstrumentor
 from opentelemetry.propagate import set_global_textmap
 from opentelemetry.sdk.trace import TracerProvider
+from sentry_sdk.integrations.logging import (
+    ignore_logger,
+    ignore_logger_for_sentry_logs,
+)
 from sentry_sdk.integrations.opentelemetry import SentryPropagator, SentrySpanProcessor
 
 from app.core.config import settings
@@ -50,9 +54,17 @@ def setup_telemetry(app: FastAPI) -> None:
         # Guardrails input/output is end-user text; never attach request/response
         # bodies to error events or trace transactions.
         max_request_body_size="never",
+        # Stack-frame locals hold the raw input text (`data`), so never send them.
+        include_local_variables=False,
         enable_logs=True,  # INFO+ log records are shipped to Sentry Logs
         before_send=_scrub_event,
     )
+
+    # Backstop: guardrails.execution lines are per-request detail and must
+    # never carry user text; keep them out of Sentry even if someone adds
+    # text back. They still reach stdout/CloudWatch.
+    ignore_logger("guardrails.execution")  # breadcrumbs + events
+    ignore_logger_for_sentry_logs("guardrails.execution")  # Sentry Logs
 
     # guardrails-ai emits its own "guard"/"step"/"call"/"<validator>.validate"
     # spans via the same global tracer; too granular for our traces.
