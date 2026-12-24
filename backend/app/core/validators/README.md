@@ -173,7 +173,7 @@ Recommendation:
 
 Parameters / customization:
 
-- `entity_types: list[PIIEntityType]` (default: all pattern-based types; NER-based `PERSON`, `LOCATION`, `NRP` are opt-in). Unknown values are rejected.
+- `entity_types: list[PIIEntityType]` (default: all pattern-based types except `URL`; `URL` and the NER-based `PERSON`, `LOCATION`, `NRP` are opt-in). Unknown values are rejected.
 - `threshold: float` (default: `0.5` for spaCy, `0.7` for transformers). Constructor-only (evals), like `nlp_engine_type` and `model_name` below; not accepted via the API. Only effective in transformers mode — spaCy scores every NER hit `0.85`, and pattern recognizers are not thresholded.
 - `nlp_engine_type: str` (default: `"transformers"`) — NLP backend to use. `"transformers"` uses a spaCy model for tokenization only and a HuggingFace token-classification model for NER; `"spacy"` uses a spaCy model for both tokenization and NER and is a dev-only option (see runtime requirements).
 - `model_name: str | None` (default: `None`) — Override the NLP model. For `"spacy"`, a spaCy model name (resolved to `en_core_web_lg`); for `"transformers"`, a HuggingFace model ID (resolved to `neuronsbyisshu/indicbert-hi-ner-naamapadam`).
@@ -188,7 +188,7 @@ Threshold guidance:
 - Tune using real conversation samples by reviewing both missed PII and unnecessary masking.
 - If the product is privacy-critical, prefer a slightly lower threshold and tighter `entity_types`; if readability is primary, prefer a slightly higher threshold.
 
-Supported entity types (default excludes `LOCATION`, `NRP`, `PERSON`):
+Supported entity types (default excludes `LOCATION`, `NRP`, `PERSON`, `URL`):
 
 - `CREDIT_CARD`, `EMAIL_ADDRESS`, `IBAN_CODE`, `IP_ADDRESS`, `LOCATION`, `MEDICAL_LICENSE`, `NRP`, `PERSON`, `PHONE_NUMBER`, `URL`, `IN_AADHAAR`, `IN_PAN`, `IN_PASSPORT`, `IN_VEHICLE_REGISTRATION`, `IN_VOTER`
 

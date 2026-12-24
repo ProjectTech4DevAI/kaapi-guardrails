@@ -83,6 +83,8 @@ def test_analyzer_called_with_correct_arguments(validator):
 def test_default_entity_types_applied(validator):
     assert validator.entity_types == DEFAULT_ENTITY_TYPES
     assert not NER_ENTITY_TYPES & set(DEFAULT_ENTITY_TYPES)
+    assert "URL" not in DEFAULT_ENTITY_TYPES
+    assert "EMAIL_ADDRESS" in DEFAULT_ENTITY_TYPES
 
 
 def test_config_default_entity_types_passed_as_strings(mock_presidio):
@@ -111,7 +113,7 @@ def test_config_rejects_backend_params():
 
 def test_create_payload_rejects_unknown_entity_type():
     base = {"name": "pii-check", "type": "pii_remover", "stage": "input"}
-    ValidatorCreate(**base, entity_types=["PERSON", "IN_AADHAAR"])
+    ValidatorCreate(**base, entity_types=["PERSON", "IN_AADHAAR", "URL"])
     with pytest.raises(ValidationError):
         ValidatorCreate(**base, entity_types=["AADHAR"])
 

@@ -38,8 +38,10 @@ os.environ["TOKENIZERS_PARALLELISM"] = "false"
 # handles Indic scripts, but NRP has no equivalent label in it. Everything else is
 # pattern/regex based.
 NER_ENTITY_TYPES = {"PERSON", "LOCATION", "NRP"}
+# URL is opt-in too: its pattern also matches ordinary text such as "you.In".
+OPT_IN_ENTITY_TYPES = NER_ENTITY_TYPES | {"URL"}
 DEFAULT_ENTITY_TYPES = [
-    e.value for e in PIIEntityType if e.value not in NER_ENTITY_TYPES
+    e.value for e in PIIEntityType if e.value not in OPT_IN_ENTITY_TYPES
 ]
 
 SPACY_CONFIGURATION = {

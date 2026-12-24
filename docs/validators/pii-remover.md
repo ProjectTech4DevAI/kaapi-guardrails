@@ -30,7 +30,7 @@ Detects and anonymizes Personally Identifiable Information using [Microsoft Pres
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `entity_types` | `string[]` | All 15 types | Which PII types to detect. Omit to check everything. |
+| `entity_types` | `string[]` | All types except `PERSON`, `LOCATION`, `NRP` and `URL` | Which PII types to detect. List a type to include it. |
 | `threshold` | `float` | `0.5` | Minimum Presidio confidence score (0–1) to trigger redaction. Lower = more aggressive. |
 | `on_fail` | `string` | `"fix"` | `"fix"`, `"exception"`, or `"rephrase"` |
 
