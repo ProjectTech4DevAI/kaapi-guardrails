@@ -16,6 +16,7 @@ Behavior notes:
 Failure behavior:
 - `success=false` is returned when validation fails without a recoverable fix or an internal runtime error occurs.
 - Common failures include invalid `request_id` format and validator errors without fallback output.
+- `input` and `output` longer than 4096 characters (the WhatsApp text message limit), or more than 20 `validators`, are rejected with `422`.
 
 Side effects:
 - Saves/updates `request_log` with request context and final response status/text.
