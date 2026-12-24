@@ -30,6 +30,7 @@ from presidio_analyzer.predefined_recognizers.country_specific.india.in_voter_re
     InVoterRecognizer,
 )
 
+from app.core.constants import HF_MODEL_REVISIONS
 from app.core.enum import PIIEntityType
 
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -95,6 +96,7 @@ class HuggingFaceNERRecognizer(EntityRecognizer):
         self.ner_pipeline = hf_pipeline(
             "token-classification",
             model=model_name,
+            revision=HF_MODEL_REVISIONS.get(model_name),
             aggregation_strategy="simple",
         )
         self.label_mapping = label_mapping

@@ -299,3 +299,44 @@ def test_traced_completion_maps_params_for_gpt6():
     assert "max_tokens" not in kwargs
     assert kwargs["max_completion_tokens"] == 512
     assert kwargs["allowed_openai_params"] == ["reasoning_effort"]
+
+
+# ---------------------------------------------------------------------------
+# llm_callable: OpenAI model ids only
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("model", ["gpt-6-luna", "openai/gpt-6-luna"])
+def test_llm_callable_accepts_openai_model_ids(model):
+    config = TopicRelevanceLLMSafetyValidatorConfig(
+        type="topic_relevance_llm", llm_callable=model
+    )
+    assert config.llm_callable == model
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        "huggingface/https://attacker.example",
+        "http://169.254.169.254/latest",
+        "huggingface/together/some-model",
+        "",
+    ],
+)
+def test_llm_callable_rejects_urls_and_other_providers(model):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        TopicRelevanceLLMSafetyValidatorConfig(
+            type="topic_relevance_llm", llm_callable=model
+        )
+    with pytest.raises(ValidationError):
+        TopicRelevanceSafetyValidatorConfig(type="topic_relevance", llm_callable=model)
+    with pytest.raises(ValidationError):
+        LLMCriticSafetyValidatorConfig(
+            type="llm_critic", metrics={}, max_score=1, llm_callable=model
+        )
+    with pytest.raises(ValidationError):
+        AnswerRelevanceCustomLLMSafetyValidatorConfig(
+            type="answer_relevance_custom_llm", llm_callable=model
+        )

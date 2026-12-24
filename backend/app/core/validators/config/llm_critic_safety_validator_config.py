@@ -5,14 +5,17 @@ from guardrails_ai.llm_critic import LLMCritic
 from app.core.config import settings
 from app.core.constants import LLM_CRITIC_REPHRASE_MESSAGE
 from app.core.enum import GuardrailOnFail
-from app.core.validators.config.base_validator_config import BaseValidatorConfig
+from app.core.validators.config.base_validator_config import (
+    BaseValidatorConfig,
+    LLMCallable,
+)
 
 
 class LLMCriticSafetyValidatorConfig(BaseValidatorConfig):
     type: Literal["llm_critic"]
     metrics: dict
     max_score: int
-    llm_callable: str
+    llm_callable: LLMCallable
 
     def resolve_on_fail(self):
         if self.on_fail == GuardrailOnFail.Rephrase:

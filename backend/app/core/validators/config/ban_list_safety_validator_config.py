@@ -1,15 +1,16 @@
-from typing import List, Literal, Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from guardrails_ai.ban_list import BanList
 from pydantic import model_validator
 
 from app.core.validators.config.base_validator_config import BaseValidatorConfig
+from app.schemas.ban_list import BannedWords
 
 
 class BanListSafetyValidatorConfig(BaseValidatorConfig):
     type: Literal["ban_list"]
-    banned_words: Optional[List[str]] = None  # list of banned words to be redacted
+    banned_words: Optional[BannedWords] = None  # list of banned words to be redacted
     ban_list_id: Optional[UUID] = None
 
     @model_validator(mode="after")

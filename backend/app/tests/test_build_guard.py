@@ -73,3 +73,79 @@ def test_build_guard_use_failure():
     ):
         with pytest.raises(RuntimeError, match="guard failure"):
             build_guard([cfg])
+
+
+# ---------------------------------------------------------------------------
+# Request size limits
+# ---------------------------------------------------------------------------
+
+
+def test_guardrail_request_rejects_oversized_input_and_validator_list():
+    from pydantic import ValidationError
+
+    from app.schemas.guardrail_config import (
+        MAX_TEXT_LENGTH,
+        MAX_VALIDATORS,
+        GuardrailRequest,
+    )
+
+    slur = {"type": "uli_slur_match"}
+    ok = GuardrailRequest(
+        request_id="r", input="a" * MAX_TEXT_LENGTH, validators=[slur] * MAX_VALIDATORS
+    )
+    assert len(ok.validators) == MAX_VALIDATORS
+
+    with pytest.raises(ValidationError):
+        GuardrailRequest(
+            request_id="r", input="a" * (MAX_TEXT_LENGTH + 1), validators=[slur]
+        )
+    with pytest.raises(ValidationError):
+        GuardrailRequest(
+            request_id="r",
+            input="a",
+            output="a" * (MAX_TEXT_LENGTH + 1),
+            validators=[slur],
+        )
+    with pytest.raises(ValidationError):
+        GuardrailRequest(
+            request_id="r", input="a", validators=[slur] * (MAX_VALIDATORS + 1)
+        )
+
+
+def test_inline_banned_words_share_the_stored_list_limits():
+    from pydantic import ValidationError
+
+    from app.core.validators.config.ban_list_safety_validator_config import (
+        BanListSafetyValidatorConfig,
+    )
+    from app.schemas.ban_list import MAX_BANNED_WORD_LENGTH, MAX_BANNED_WORDS_ITEMS
+
+    with pytest.raises(ValidationError):
+        BanListSafetyValidatorConfig(
+            type="ban_list", banned_words=["x"] * (MAX_BANNED_WORDS_ITEMS + 1)
+        )
+    with pytest.raises(ValidationError):
+        BanListSafetyValidatorConfig(
+            type="ban_list", banned_words=["x" * (MAX_BANNED_WORD_LENGTH + 1)]
+        )
+
+
+# ---------------------------------------------------------------------------
+# Pinned Hugging Face model revisions
+# ---------------------------------------------------------------------------
+
+
+def test_dockerfile_bakes_the_pinned_model_revisions():
+    from pathlib import Path
+
+    from app.core.constants import HF_MODEL_REVISIONS
+    from app.core.validators.content_safety import DEFAULT_MODEL_NAME
+    from app.core.validators.pii_remover import DEFAULT_TRANSFORMERS_MODEL
+
+    assert {DEFAULT_MODEL_NAME, DEFAULT_TRANSFORMERS_MODEL} <= set(HF_MODEL_REVISIONS)
+
+    dockerfile = (Path(__file__).parents[2] / "Dockerfile").read_text()
+    for model, revision in HF_MODEL_REVISIONS.items():
+        # tokenizer + model, each pinned to the commit the app loads
+        assert dockerfile.count(f"'{model}', revision='{revision}'") == 2
+    assert "ENV HF_HUB_OFFLINE=1" in dockerfile

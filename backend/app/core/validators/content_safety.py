@@ -12,6 +12,7 @@ from guardrails.validators import (
 
 from app.core.config import settings
 from app.core.constants import (
+    HF_MODEL_REVISIONS,
     CONTENT_SAFETY_DEFAULT_FALLBACK_MESSAGE,
     REPHRASE_ON_FAIL_PREFIX,
 )
@@ -67,7 +68,12 @@ def localize_fallback(message: str, query: str) -> str:
 def _load_pipeline(model_name: str):
     from transformers import pipeline as hf_pipeline
 
-    return hf_pipeline("text-classification", model=model_name, top_k=None)
+    return hf_pipeline(
+        "text-classification",
+        model=model_name,
+        revision=HF_MODEL_REVISIONS.get(model_name),
+        top_k=None,
+    )
 
 
 @register_validator(name="content-safety", data_type="string")

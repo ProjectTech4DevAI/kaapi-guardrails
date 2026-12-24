@@ -16,9 +16,13 @@ jobs:
     runs-on: ubuntu-latest
     environment: Staging
     # workflow_dispatch runs unconditionally; workflow_run only on a green CI push to main.
+    # The event and repository checks keep out pull_request runs from a fork's own
+    # "main" branch, which the branches filter above would otherwise let through.
     if: >-
       ${{ github.event_name == 'workflow_dispatch' ||
-          github.event.workflow_run.conclusion == 'success' }}
+          (github.event.workflow_run.conclusion == 'success' &&
+           github.event.workflow_run.event == 'push' &&
+           github.event.workflow_run.head_repository.full_name == github.repository) }}
 
     permissions:
       id-token: write

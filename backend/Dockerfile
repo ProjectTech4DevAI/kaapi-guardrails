@@ -55,18 +55,23 @@ ENV HF_HOME=/app/hf_cache
 # runtime looks in $HF_HOME/hub and downloads the models again on startup.
 ENV HF_HUB_CACHE=/app/hf_cache
 
-# Pre-download HuggingFace models
+# Pre-download HuggingFace models, each at a fixed commit. Keep the commits in
+# step with HF_MODEL_REVISIONS in app/core/constants.py.
 RUN --mount=type=secret,id=HF_TOKEN \
     HF_TOKEN="$(cat /run/secrets/HF_TOKEN 2>/dev/null || true)" \
     /app/.venv/bin/python -c "from transformers import AutoTokenizer, AutoModelForTokenClassification; \
-AutoTokenizer.from_pretrained('neuronsbyisshu/indicbert-hi-ner-naamapadam', cache_dir='/app/hf_cache'); \
-AutoModelForTokenClassification.from_pretrained('neuronsbyisshu/indicbert-hi-ner-naamapadam', cache_dir='/app/hf_cache')"
+AutoTokenizer.from_pretrained('neuronsbyisshu/indicbert-hi-ner-naamapadam', revision='9871657b2f719bcd65d8cf0bd326867cd1a614d8', cache_dir='/app/hf_cache'); \
+AutoModelForTokenClassification.from_pretrained('neuronsbyisshu/indicbert-hi-ner-naamapadam', revision='9871657b2f719bcd65d8cf0bd326867cd1a614d8', cache_dir='/app/hf_cache')"
 
 RUN --mount=type=secret,id=HF_TOKEN \
     HF_TOKEN="$(cat /run/secrets/HF_TOKEN 2>/dev/null || true)" \
     /app/.venv/bin/python -c "from transformers import AutoTokenizer, AutoModelForSequenceClassification; \
-AutoTokenizer.from_pretrained('textdetox/bert-multilingual-toxicity-classifier', cache_dir='/app/hf_cache'); \
-AutoModelForSequenceClassification.from_pretrained('textdetox/bert-multilingual-toxicity-classifier', cache_dir='/app/hf_cache')"
+AutoTokenizer.from_pretrained('textdetox/bert-multilingual-toxicity-classifier', revision='8fe5526e9c6b69cf1a615104a2ad037fb266c670', cache_dir='/app/hf_cache'); \
+AutoModelForSequenceClassification.from_pretrained('textdetox/bert-multilingual-toxicity-classifier', revision='8fe5526e9c6b69cf1a615104a2ad037fb266c670', cache_dir='/app/hf_cache')"
+
+# Everything the app loads is baked in above, so the runtime never contacts the
+# Hub: a changed upstream repo cannot replace the models after the build.
+ENV HF_HUB_OFFLINE=1
 
 RUN printf 'enable_metrics=false\n' > /root/.guardrailsrc
 

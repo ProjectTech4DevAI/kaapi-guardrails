@@ -1,12 +1,18 @@
-from typing import Any, Dict, Optional
+from typing import Annotated, Any, Dict, Optional
 
 from guardrails import OnFailAction
 from guardrails.validators import FailResult, Validator
-from pydantic import ConfigDict, PrivateAttr
+from pydantic import ConfigDict, PrivateAttr, StringConstraints
 from sqlmodel import SQLModel
 
 from app.core.enum import GuardrailOnFail, Stage, ValidatorType
 from app.core.on_fail_actions import rephrase_query_on_fail
+
+# OpenAI model ids only. litellm reads any other shape as a provider or a URL:
+# "huggingface/https://host" POSTs the prompt and HF_TOKEN to that host.
+LLMCallable = Annotated[
+    str, StringConstraints(pattern=r"^(openai/)?[A-Za-z0-9._:-]+$", max_length=100)
+]
 
 
 class BaseValidatorConfig(SQLModel):
