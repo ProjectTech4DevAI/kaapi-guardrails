@@ -1,5 +1,6 @@
 import json
 import logging
+import traceback
 import uuid
 from uuid import UUID
 
@@ -347,10 +348,10 @@ def _validate_with_guard(
     try:
         guard = build_guard(validators)
         exec_logger.info(
-            "request=%s starting guardrails execution (validators=%s) input=%r",
+            "request=%s starting guardrails execution (validators=%s) input_len=%s",
             request_log_id,
             [validator.type for validator in validators],
-            _strip_for_log(data),
+            _len_for_log(data),
         )
         # The only manual span in business code; per-validator detail lives
         # in validator_log, joinable via kaapi.request_log_id.
@@ -364,12 +365,10 @@ def _validate_with_guard(
             result = guard.validate(data)
             span.set_attribute("guardrails.passed", result.validated_output is not None)
         exec_logger.info(
-            "request=%s guardrails execution finished (passed=%s) output=%r",
+            "request=%s guardrails execution finished (passed=%s) output_len=%s",
             request_log_id,
             result.validated_output is not None,
-            _strip_for_log(result.validated_output)
-            if result.validated_output is not None
-            else None,
+            _len_for_log(result.validated_output),
         )
 
         # Case 1: validation passed OR failed-with-fix (on_fail=FIX)
@@ -387,11 +386,13 @@ def _validate_with_guard(
         )
 
     except Exception as exc:
+        # No str(exc) and no exc_info: guardrails exception messages can embed
+        # the input text. Type + stack frames (no values) locate the failure.
         logger.error(
-            "[_validate_with_guard] guardrails execution failed for request log %s: %s",
+            "[_validate_with_guard] guardrails execution failed for request log %s: %s\n%s",
             request_log_id,
-            exc,
-            exc_info=True,
+            type(exc).__name__,
+            "".join(traceback.format_tb(exc.__traceback__)),
         )
         # Case 3: unexpected failure. on_fail="exception" raises instead of
         # returning, so check guard history for a structured fail result first.
@@ -434,11 +435,10 @@ def _redact_input(error_message: str, input_text: str) -> str:
     return error_message.replace(input_text, "")
 
 
-def _strip_for_log(value, limit: int = 120) -> str:
-    text = " ".join(str(value).split())
-    if len(text) > limit:
-        return f"{text[:limit]}…"
-    return text
+def _len_for_log(value) -> int | None:
+    # Logs carry lengths only, never user text; the text itself is in
+    # request_log / validator_log, joinable by request id.
+    return None if value is None else len(str(value))
 
 
 def _validator_config_at(
@@ -568,7 +568,7 @@ def add_validator_logs(
 
         exec_logger.info(
             "request=%s step=%d/%d validator=%s stage=%s outcome=%s "
-            "start=%s end=%s duration_ms=%s input=%r output=%r",
+            "start=%s end=%s duration_ms=%s input_len=%s output_len=%s",
             request_log_id,
             order,
             total_steps,
@@ -578,10 +578,8 @@ def add_validator_logs(
             start_time.isoformat() if start_time else None,
             end_time.isoformat() if end_time else None,
             duration_ms,
-            _strip_for_log(log.value_before_validation),
-            _strip_for_log(log.value_after_validation)
-            if log.value_after_validation is not None
-            else None,
+            _len_for_log(log.value_before_validation),
+            _len_for_log(log.value_after_validation),
         )
 
         if suppress_pass_logs and outcome == ValidatorOutcome.PASS.value:
