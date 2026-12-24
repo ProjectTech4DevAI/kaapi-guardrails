@@ -47,3 +47,12 @@ VALIDATOR_CONFIG_SYSTEM_FIELDS = {
     "on_fail_action",
     "is_enabled",
 }
+
+# Hugging Face models are loaded at a fixed commit, so a change to the upstream
+# repo cannot swap the weights under a running deployment. The Dockerfile bakes
+# in the same commits and then sets HF_HUB_OFFLINE=1; to move to a newer commit,
+# change it here and in backend/Dockerfile together (a test checks they match).
+HF_MODEL_REVISIONS = {
+    "neuronsbyisshu/indicbert-hi-ner-naamapadam": "9871657b2f719bcd65d8cf0bd326867cd1a614d8",
+    "textdetox/bert-multilingual-toxicity-classifier": "8fe5526e9c6b69cf1a615104a2ad037fb266c670",
+}

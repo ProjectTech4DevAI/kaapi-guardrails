@@ -128,3 +128,24 @@ def test_inline_banned_words_share_the_stored_list_limits():
         BanListSafetyValidatorConfig(
             type="ban_list", banned_words=["x" * (MAX_BANNED_WORD_LENGTH + 1)]
         )
+
+
+# ---------------------------------------------------------------------------
+# Pinned Hugging Face model revisions
+# ---------------------------------------------------------------------------
+
+
+def test_dockerfile_bakes_the_pinned_model_revisions():
+    from pathlib import Path
+
+    from app.core.constants import HF_MODEL_REVISIONS
+    from app.core.validators.content_safety import DEFAULT_MODEL_NAME
+    from app.core.validators.pii_remover import DEFAULT_TRANSFORMERS_MODEL
+
+    assert {DEFAULT_MODEL_NAME, DEFAULT_TRANSFORMERS_MODEL} <= set(HF_MODEL_REVISIONS)
+
+    dockerfile = (Path(__file__).parents[2] / "Dockerfile").read_text()
+    for model, revision in HF_MODEL_REVISIONS.items():
+        # tokenizer + model, each pinned to the commit the app loads
+        assert dockerfile.count(f"'{model}', revision='{revision}'") == 2
+    assert "ENV HF_HUB_OFFLINE=1" in dockerfile
